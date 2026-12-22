@@ -2,10 +2,46 @@
 
 ## Current checkpoint
 
-- **Task 08A** implemented and verified on 2026-12-22. Owner review is pending.
-- **Stopping point** is a successful local model round trip through the existing graph. The deterministic planner remains the default. General model integration remains scheduled for Task 20.
-- **Next proposed task** is 09, collecting evidence and verifying citations. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 08A. Keep the frozen benchmark closed during development.
+- **Task 09** implemented and verified on 2026-12-22. Owner review is pending.
+- **Progress** is 11 of 26 tasks implemented, with 15 remaining including Task 16A.
+- **Stopping point** is the verified, cited workshop answer. The offline graph remains in memory and the deterministic planner is still the default.
+- **Next proposed task** is 10, handling uncertainty, retries and stopping. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 09. Keep the frozen benchmark closed during development.
+
+## Task 09 record
+
+| File | Work |
+|---|---|
+| `research_agent/state.py` | Added per-run evidence origins and citations with exact quotes. |
+| `research_agent/citations.py` | Checked collected records against admitted requests, approved sections and recorded web sources. Verified the two products and assembled the cited answer. |
+| `research_agent/graph.py` | Collected evidence after successful calls, checked answers inside the last decision's deadline and exposed `verify_answer` for saved results. |
+| `research_agent/offline.py` | Shared parsing of the requested hours and selected the workshop answer format for the default planner. |
+| `research_agent/limits.py` | Reused the admission counter's request fingerprint to check the saved history. |
+| `research_agent/calculator.py` | Separated calculation from tool dispatch so records can be checked. Limited display precision while preserving numeric values. |
+| `research_agent/web_search.py` | Checked source records against the captured query and result limit without replaying the search. |
+| `tests/test_citations.py` | Added tests for fabricated references, unsupported claims, changed quantities, altered records, malformed outputs and late answers. |
+| `tests/test_graph.py`, `tests/test_state.py` | Checked inline references, alternate sources, clarification, JSON compatibility and run isolation. |
+| `README.md`, `PROJECT_STATUS.md` | Updated the offline examples, verification limits and review checkpoint. |
+
+Each passage ID retains its first collection step. A second, conflicting record under the same ID stops the run. Before publishing, the graph checks the full source records and uses exact sentences from the matching specification revision, power section and tariff. It verifies the calculator records and separately multiplies the supported values, including the hours from the question. Rejected evidence leaves the answer and citations empty. The existing deadline also covers verification.
+
+This first verifier supports the fictional workshop question and known sentence formats. It cannot interpret arbitrary prose or establish whether a source is true. Other planners can return records and checked formulas. They do not receive a verified workshop answer by default.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_citations.py tests/test_graph.py tests/test_state.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The baseline passed 367 tests. All 93 focused tests and 422 tests in the guarded full suite passed. The guard recorded zero attempts to access the protected benchmark, open the real model assets or connect to the network.
+- Both README graph examples passed. The eight-hour run produced 20 kWh and 3 USD with three citations in 11 steps and five tool calls. The result verified after a JSON round trip. Clarification preserved the run ID.
+- Checked 24 durations from 0 through 744 hours against independent decimal arithmetic. Three fractional cases initially displayed floating-point noise. After limiting display to 15 significant digits, all 24 displayed costs and formulas matched the decimal results exactly. Stored values agreed within 1e-12.
+- The graph withheld results for an altered tariff, a wrong total, correctly calculated but unsupported inputs, malformed tool outputs and conflicting records. A simulated deadline during verification discarded the answer and citations. A forged reference, changed quote or extra claim failed the saved-answer check.
+- The final repeat also passed all 422 tests. An independent check removed each of 48 required record fields in turn. All 48 altered runs failed verification. Counting actual calls through the original run and every recheck showed one vector search, one document lookup, one recorded web search and two calculations in total.
+- No dependency installation, live search, real model inference, persistent storage, recovery run or held-out evaluation was performed. Task 10 has not started.
 
 ## Task 08A record
 
@@ -305,7 +341,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01, 02, 02A, 03 through 08 and 08A are implemented. Tasks 09 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 09, including 02A and 08A, are implemented. Tasks 10 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

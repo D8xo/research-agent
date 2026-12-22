@@ -28,14 +28,17 @@ class Step:
     made_progress: bool = False
 
 
+def request_fingerprint(request: ToolRequest) -> str:
+    """Match normalized requests to the admission counters without storing raw queries."""
+    return sha256(request.model_dump_json().encode("utf-8")).hexdigest()
+
+
 def _reserve_attempt(budget: RunBudget, request: ToolRequest) -> None:
     attempts = budget["attempts_by_request"]
     if sum(attempts.values()) >= MAX_TOOL_ATTEMPTS:
         raise LimitReached("Tool attempt limit reached.")
 
-    # Model serialization normalizes defaults, numbers and field order.
-    # Store only a fingerprint in the counter, never the original query.
-    key = sha256(request.model_dump_json().encode("utf-8")).hexdigest()
+    key = request_fingerprint(request)
     count = attempts.get(key, 0)
     if count >= 1 + MAX_RETRIES:
         raise LimitReached("Retry limit reached for this request.")

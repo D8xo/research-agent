@@ -35,6 +35,11 @@ class Evidence(TypedDict):
     retrieved_at: str
 
 
+class Citation(TypedDict):
+    evidence_id: str
+    quote: str
+
+
 class Quantity(TypedDict):
     value: float
     unit: str
@@ -71,6 +76,8 @@ class ResearchState(TypedDict):
     completed_tasks: list[str]
     next_action: Action | None
     evidence: list[Evidence]
+    evidence_steps: dict[str, int]
+    citations: list[Citation]
     calculations: list[Calculation]
     tool_history: list[ToolAttempt]
     errors: list[ResearchError]
@@ -89,6 +96,8 @@ def create_initial_state(question: str) -> ResearchState:
         "completed_tasks": [],
         "next_action": None,
         "evidence": [],
+        "evidence_steps": {},
+        "citations": [],
         "calculations": [],
         "tool_history": [],
         "errors": [],

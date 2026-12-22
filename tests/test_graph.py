@@ -72,7 +72,11 @@ def test_all_four_routes_produce_one_serializable_run_without_mutating_input(gra
     energy, cost = result["calculations"]
     assert energy["result"] == cost["inputs"][0] == {"value": 20, "unit": "kWh"}
     assert cost["result"] == {"value": 3, "unit": "USD"}
-    assert result["final_answer"] == energy["formula"] + "\n" + cost["formula"]
+    answer = result["final_answer"].splitlines()
+    assert "Equipment A over 8 h at the quoted rate is 3 USD." in answer[0]
+    assert answer[1] == energy["formula"] + " [local:DOC-001:power]"
+    assert answer[2] == cost["formula"] + " [local:DOC-001:power] [web:tariff-2026]"
+    assert graph.verify_answer(result)
     saved = json.dumps(result, allow_nan=False)
     assert TypeAdapter(ResearchState).validate_json(saved) == result
     assert graph.invoke(result) == result
@@ -108,6 +112,10 @@ def test_changed_sources_drive_the_document_id_power_and_price():
     ]
     assert attempts(result) == 5
     assert result["evidence"][-1]["text"] == web["sources"][0]["text"]
+    assert agent.verify_answer(result)
+    assert "over 2.5 h at the quoted rate is 2 USD." in result["final_answer"]
+    assert "[local:ALT:power] Equipment A draws 4 kW in production." in result["final_answer"]
+    assert "Ignore this" not in result["final_answer"]
 
 
 def test_missing_rate_stops_before_cost_calculation_without_guessing(monkeypatch):
@@ -138,7 +146,7 @@ def test_clarification_waits_without_a_tool_and_keeps_its_run_budget(graph, ques
     assert not waiting["tool_history"] and attempts(waiting) == 0
     assert graph.invoke(waiting) == waiting
     resumed = graph.clarify(json.loads(json.dumps(waiting)), QUESTION)
-    assert resumed["status"] == "completed"
+    assert resumed["status"] == "completed" and graph.verify_answer(resumed)
     assert resumed["run_id"] == initial["run_id"]
     assert resumed["question"] == QUESTION and resumed["step_count"] == 12
     assert resumed["budget"]["active_seconds"] >= waiting["budget"]["active_seconds"] >= 17
@@ -188,7 +196,10 @@ def test_one_compiled_graph_keeps_concurrent_runs_separate(graph):
         runs = list(pool.map(graph.invoke, map(create_initial_state, questions)))
     assert len({run["run_id"] for run in runs}) == 4
     assert [run["calculations"][-1]["result"]["value"] for run in runs] == [3, 1.5, 3, 0.75]
-    assert all(attempts(run) == 5 for run in runs)
+    assert all(attempts(run) == 5 and graph.verify_answer(run) for run in runs)
+    runs[0]["citations"].clear()
+    runs[0]["evidence_steps"].clear()
+    assert graph.verify_answer(runs[2])
     runs[0]["evidence"][0]["text"] = "changed"
     runs[0]["tool_history"][0]["action"]["arguments"].clear()
     assert "changed" != runs[2]["evidence"][0]["text"]
@@ -283,6 +294,7 @@ def test_deadline_on_exit_discards_a_late_success(monkeypatch):
     result = scripted(tool("web_search", query=RATES)).invoke(create_initial_state("Late"))
     assert result["status"] == "failed"
     assert result["evidence"] == result["completed_tasks"] == []
+    assert not result["evidence_steps"] and not result["citations"]
     assert result["budget"]["active_seconds"] == 15
     assert result["tool_history"][0]["outcome"] == "failed"
 

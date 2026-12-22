@@ -8,7 +8,8 @@ from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 
 from .calculator import calculate
-from .contracts import InvalidToolCall, validate_action
+from .citations import VerificationError, calculation_record, checked_answer, new_passages
+from .contracts import Calculate, InvalidToolCall, validate_action
 from .documents import DocumentRegistry, get_document, load_sample_registry
 from .limits import MAX_STEPS, LimitReached, Step, run_step
 from .offline import WORKSHOP_PLANNER, Planner
@@ -17,7 +18,7 @@ from .vector_search import TfidfIndex, vector_search
 from .web_search import MissingRecording, RecordedWebSearch, load_sample_web_search, web_search
 
 type Handler = Callable[[Step], list[Evidence] | Calculation]
-_EXPECTED_ERRORS = (InvalidToolCall, LimitReached, MissingRecording, TimeoutError)
+_EXPECTED_ERRORS = (InvalidToolCall, LimitReached, MissingRecording, TimeoutError, VerificationError)
 
 
 def _fail(state: ResearchState, error: Exception) -> ResearchState:
@@ -25,6 +26,8 @@ def _fail(state: ResearchState, error: Exception) -> ResearchState:
         message = str(error)
     elif isinstance(error, TimeoutError):
         message = "The operation timed out."
+    elif isinstance(error, VerificationError):
+        message = "The evidence or calculation could not be verified."
     elif isinstance(error, MissingRecording):
         message = "The search has no recorded response."
     else:
@@ -34,7 +37,8 @@ def _fail(state: ResearchState, error: Exception) -> ResearchState:
         "message": message,
         "retryable": isinstance(error, TimeoutError),
     })
-    state["status"] = "failed"
+    state["status"] = "insufficient" if isinstance(error, VerificationError) else "failed"
+    state["citations"] = []
     state["next_action"] = None
     state["final_answer"] = None
     return state
@@ -53,18 +57,12 @@ def _after_tool(state: ResearchState) -> str:
 
 def _clarify(state: ResearchState) -> dict:
     # Keep the validated question in next_action for the caller.
-    return {"status": "waiting", "final_answer": None}
+    return {"status": "waiting", "final_answer": None, "citations": []}
 
 
 def _finish(state: ResearchState) -> dict:
-    if not state["plan"] or state["completed_tasks"] != state["plan"]:
-        return {"status": "insufficient", "next_action": None, "final_answer": None}
-    formulas = [entry["formula"] for entry in state["calculations"]]
-    return {
-        "status": "completed",
-        "next_action": None,
-        "final_answer": "\n".join(formulas) or None,
-    }
+    complete = bool(state["plan"]) and state["completed_tasks"] == state["plan"]
+    return {"status": "completed" if complete else "insufficient", "next_action": None}
 
 
 class OfflineGraph:
@@ -80,14 +78,14 @@ class OfflineGraph:
         self._planner = planner
         self._registry = registry if registry is not None else load_sample_registry()
         index = TfidfIndex(self._registry)
-        search = provider if provider is not None else load_sample_web_search()
+        self._provider = provider if provider is not None else load_sample_web_search()
         handlers: dict[str, Handler] = {
             "vector_search": lambda step: [
                 hit["evidence"] for hit in vector_search(step.request, index=index)
             ],
             "get_document": lambda step: get_document(step.request, registry=self._registry),
             "web_search": lambda step: web_search(
-                step.request, provider=search, timeout_seconds=step.timeout_seconds
+                step.request, provider=self._provider, timeout_seconds=step.timeout_seconds
             ),
             "calculate": lambda step: calculate(step.request),
         }
@@ -129,8 +127,24 @@ class OfflineGraph:
         resumed["status"] = "running"
         return self.invoke(resumed)
 
+    def verify_answer(self, state: ResearchState) -> bool:
+        """Recheck a completed, cited answer without running a planner or any tools."""
+        try:
+            answer, citations = checked_answer(state, self._planner, self._registry, self._provider)
+        except VerificationError:
+            return False
+        return (
+            state["status"] == "completed"
+            and state["next_action"] is None
+            and bool(citations)
+            and state["citations"] == citations
+            and state["final_answer"] == answer
+        )
+
     def _decide(self, state: ResearchState) -> ResearchState:
         work = deepcopy(state)
+        work["final_answer"] = None
+        work["citations"] = []
         try:
             with run_step(work) as step:
                 if not work["plan"]:
@@ -139,6 +153,14 @@ class OfflineGraph:
                 action = validate_action(proposal, documents=self._registry.access)
                 if action["kind"] == "tool" and len(work["completed_tasks"]) >= len(work["plan"]):
                     raise InvalidToolCall("There are no remaining tasks.")
+                if (
+                    action["kind"] == "finish" and work["plan"]
+                    and work["completed_tasks"] == work["plan"]
+                ):
+                    # Verification spends the final decision's remaining time budget.
+                    work["final_answer"], work["citations"] = checked_answer(
+                        work, self._planner, self._registry, self._provider
+                    )
                 # Selecting another tool alone does not clear a stalled run.
                 step.made_progress = not state["plan"] or action["kind"] != "tool"
         except _EXPECTED_ERRORS as error:
@@ -159,14 +181,14 @@ class OfflineGraph:
                     )
                     work["tool_history"].append(attempt)
                     result = handler(step)
-                    if isinstance(result, list):
-                        known = {item["evidence_id"] for item in work["evidence"]}
-                        new_evidence = [
-                            item for item in result if item["evidence_id"] not in known
-                        ]
+                    if isinstance(step.request, Calculate):
+                        result = calculation_record(result)
+                        step.made_progress = result not in work["calculations"]
+                    elif isinstance(result, list):
+                        new_evidence = new_passages(work["evidence"], result)
                         step.made_progress = bool(new_evidence)
                     else:
-                        step.made_progress = result not in work["calculations"]
+                        raise VerificationError("Expected a list of passages.")
             except _EXPECTED_ERRORS as error:
                 return _fail(work, error)
 
@@ -178,6 +200,9 @@ class OfflineGraph:
                     work["status"] = "insufficient"
                     return work
                 work["evidence"].extend(new_evidence)
+                work["evidence_steps"].update({
+                    row["evidence_id"]: attempt["step"] for row in new_evidence
+                })
             else:
                 work["calculations"].append(result)
             work["completed_tasks"].append(work["plan"][len(work["completed_tasks"])])

@@ -103,6 +103,16 @@ class RecordedWebSearch:
         self._sources = MappingProxyType(sources)
         self._responses = MappingProxyType(responses)
 
+    def supports(self, args: SearchArgs, passage: Evidence) -> bool:
+        """Check a citation against the captured result window without replaying the search."""
+        response = self._responses.get(args.query)
+        if response is None:
+            return False
+        return any(
+            self._sources[source_id].evidence() == passage
+            for source_id in response.source_ids[:args.limit]
+        )
+
     def _search(self, args: SearchArgs, timeout_seconds: float) -> list[Evidence]:
         response = self._responses.get(args.query)
         if response is None:

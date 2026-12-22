@@ -71,8 +71,13 @@ def _result_unit(value: PintQuantity, original: str) -> str:
     raise ValueError("Supply an explicit, supported target unit.")
 
 
+def display_number(value: float) -> str:
+    """Limit floating-point noise in presentation without rounding stored quantities."""
+    return format(value, ".15g")
+
+
 def _label(quantity: Quantity) -> str:
-    number = str(quantity["value"]).removesuffix(".0")
+    number = display_number(quantity["value"])
     return number if quantity["unit"] == "1" else f"{number} {quantity['unit']}"
 
 
@@ -82,7 +87,11 @@ def calculate(action: object) -> Calculation:
     if not isinstance(request, Calculate):
         raise InvalidToolCall("Expected a calculate request.")
 
-    args = request.arguments
+    return evaluate(request.arguments)
+
+
+def evaluate(args: CalculationArgs) -> Calculation:
+    """Reproduce the arithmetic from validated operands without dispatching a tool."""
     inputs = [Quantity(value=args.input.value, unit=args.input.unit)]
     expression = _label(inputs[0])
     try:

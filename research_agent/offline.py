@@ -3,6 +3,7 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from .state import Action, Quantity, ResearchState, ToolAction
 
@@ -13,6 +14,7 @@ class Planner:
 
     tasks: tuple[str, ...]
     decide: Callable[[ResearchState], object]
+    answer_kind: Literal["records", "workshop_cost"] = "records"
 
 
 _QUESTION = re.compile(
@@ -20,6 +22,14 @@ _QUESTION = re.compile(
     r"hours? in March 2026\??",
     re.IGNORECASE,
 )
+
+
+def workshop_hours(question: str) -> float | None:
+    match = _QUESTION.fullmatch(question.strip())
+    if not match:
+        return None
+    hours = float(match[1])
+    return hours if 0 <= hours <= 31 * 24 else None
 
 
 def _multiply(left: Quantity, right: Quantity, target: str) -> ToolAction:
@@ -37,8 +47,8 @@ def _multiply(left: Quantity, right: Quantity, target: str) -> ToolAction:
 
 def _workshop_decision(state: ResearchState) -> Action:
     """Use only the known sample formats and the results already in this run."""
-    match = _QUESTION.fullmatch(state["question"].strip())
-    if not match or not 0 <= float(match[1]) <= 31 * 24:
+    hours = workshop_hours(state["question"])
+    if hours is None:
         return {
             "kind": "clarify",
             "question": (
@@ -84,7 +94,7 @@ def _workshop_decision(state: ResearchState) -> Action:
         if power:
             return _multiply(
                 Quantity(value=float(power[1]), unit="kW"),
-                Quantity(value=float(match[1]), unit="h"),
+                Quantity(value=hours, unit="h"),
                 "kWh",
             )
     if completed == 4:
@@ -111,4 +121,5 @@ WORKSHOP_PLANNER = Planner(
         "Calculate the metered charge without the fixed account fee.",
     ),
     decide=_workshop_decision,
+    answer_kind="workshop_cost",
 )

@@ -8,9 +8,9 @@ four tools and tracks step, retry and time limits. All four tools work offline.
 `web_search` replays fictional recorded responses, `vector_search` finds
 relevant local sections, `get_document` retrieves approved documents or
 sections by ID and `calculate` performs arithmetic and unit conversions.
-An in-memory LangGraph workflow routes between them for a workshop cost demo.
-An optional local model check exercises one recorded web search through
-the same graph. Live web access, general model planning, citation verification,
+An in-memory LangGraph workflow routes between them and verifies a cited
+workshop cost estimate. An optional local model check exercises one recorded
+web search through the same graph. Live web access, general model planning,
 persistence and the research CLI are future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
@@ -46,7 +46,7 @@ These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
 web replay, local search, exact retrieval, calculations, graph routing,
-model reply validation and benchmark isolation with synthetic data.
+citation support, model reply validation and benchmark isolation with synthetic data.
 The tests substitute model responses. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
@@ -66,8 +66,9 @@ print(run["run_id"], run["status"])
 ```
 
 Each call creates a new run, even for a repeated question. Its plan, completed
-tasks, evidence, calculations, tool history and errors start empty. A new run
-starts in the `running` state with no pending action and no answer.
+tasks, evidence, citation records, calculations, tool history and errors
+start empty. A new run starts in the `running` state with no pending action
+and no answer.
 
 `ResearchState` is a `TypedDict`. It describes the expected shape for Python
 type checkers. The application validates tool requests separately at runtime.
@@ -90,22 +91,52 @@ question = "How much does it cost to run Equipment A for 8 hours in March 2026?"
 result = agent.invoke(create_initial_state(question))
 print(result["status"], result["step_count"], len(result["tool_history"]))
 print(result["final_answer"])
+assert agent.verify_answer(result)
 ```
 
 Expected output
 
 ```text
 completed 11 5
-(2.5 kW) * (8 h) = 20 kWh
-(20 kWh) * (0.15 USD/kWh) = 3 USD
+Estimated metered cost for Equipment A over 8 h at the quoted rate is 3 USD. [local:DOC-001:revision] [local:DOC-001:power] [web:tariff-2026]
+(2.5 kW) * (8 h) = 20 kWh [local:DOC-001:power]
+(20 kWh) * (0.15 USD/kWh) = 3 USD [local:DOC-001:power] [web:tariff-2026]
+
+Sources
+[local:DOC-001:revision] Revision 2 applies to Equipment A at Birch Quay Workshop from 1 February 2026.
+[local:DOC-001:power] Equipment A draws 2.5 kW at the electrical supply during a standard production cycle.
+[web:tariff-2026] From 1 January through 31 December 2026 the workshop rate is 0.15 USD per kWh.
+https://birch-quay.example/workshops/tariff-2026
 ```
 
 Six decisions and five tool calls consume eleven steps. Vector search finds
 the specification revision. Its document ID selects the exact power section.
 Web replay supplies the tariff. The calculator multiplies power by hours,
-then multiplies that energy by the recorded rate. The formulas show the
-calculation. The run also retains the source passages in `evidence`.
-Citation checking is still pending.
+then multiplies that energy by the recorded rate.
+
+### How citation checks work
+
+The run keeps the full passages in `evidence`. Each ID in `evidence_steps`
+points to the first successful tool step that returned the passage. Each
+entry in `citations` pairs an ID with an exact supporting sentence. Repeated
+observations of a local section keep the first retrieval time.
+
+Before publishing, the graph checks the saved requests against their
+admission counts and the passages against the approved documents and web
+recordings. It reproduces the formulas, verifies the requested hours, power,
+price and units, and checks both products. Verification shares the final
+decision's deadline. It adds no tool calls. Conflicting records for one ID
+or an unsupported answer leave the run `insufficient` with no answer or citations.
+
+`agent.verify_answer(result)` rechecks the saved answer and citations against
+the same sources, including after a JSON round trip. The check only supports
+the fictional workshop question and its known sentence formats. A changed
+claim, missing reference or unrelated passage fails verification. The check
+cannot establish the truth of a source or interpret arbitrary prose.
+Other planners default to returning records and verified formulas without
+a cited narrative.
+
+### Clarification and stopping
 
 For an incomplete or unsupported question, the graph returns `waiting`
 with a clarification question. Supply a complete revised question to
@@ -378,7 +409,8 @@ sums and differences normally keep the first unit, and products and ratios
 use reduced units. Temperature differences default to kelvin (`K`).
 Specify a target such as `kWh` when the output unit matters. An unsupported
 result unit or non-finite value raises `InvalidToolCall`. Calculations use
-floating-point numbers, so round only for presentation.
+floating-point numbers. Formulas and estimates display up to 15 significant
+digits. The graph keeps the original numeric values for calculations.
 
 ### Step accounting
 
