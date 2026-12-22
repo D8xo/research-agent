@@ -7,7 +7,7 @@ from hashlib import sha256
 from time import monotonic
 
 from .contracts import DocumentAccess, ToolRequest, WebSearch, validate_tool_action
-from .state import ResearchState, RunBudget
+from .state import ResearchError, ResearchState, RunBudget
 
 MAX_STEPS = 30
 MAX_TOOL_ATTEMPTS = 12
@@ -33,16 +33,40 @@ def request_fingerprint(request: ToolRequest) -> str:
     return sha256(request.model_dump_json().encode("utf-8")).hexdigest()
 
 
-def _reserve_attempt(budget: RunBudget, request: ToolRequest) -> None:
+def _attempt_limit(budget: RunBudget, key: str) -> str | None:
     attempts = budget["attempts_by_request"]
     if sum(attempts.values()) >= MAX_TOOL_ATTEMPTS:
-        raise LimitReached("Tool attempt limit reached.")
+        return "Tool attempt limit reached."
+    if attempts.get(key, 0) >= 1 + MAX_RETRIES:
+        return "Retry limit reached for this request."
+    return None
 
+
+def _reserve_attempt(budget: RunBudget, request: ToolRequest) -> None:
     key = request_fingerprint(request)
-    count = attempts.get(key, 0)
-    if count >= 1 + MAX_RETRIES:
-        raise LimitReached("Retry limit reached for this request.")
-    attempts[key] = count + 1
+    if reason := _attempt_limit(budget, key):
+        raise LimitReached(reason)
+    attempts = budget["attempts_by_request"]
+    attempts[key] = attempts.get(key, 0) + 1
+
+
+def web_timeout_error(step: int) -> ResearchError:
+    """Only this failure may be followed by an automatic retry."""
+    return ResearchError(step=step, message="The web search timed out.", retryable=True)
+
+
+def web_retry_stop(state: ResearchState, request: WebSearch) -> str | None:
+    """Check remaining capacity after a timeout. Admission still runs on every retry."""
+    budget = state["budget"]
+    if reason := _attempt_limit(budget, request_fingerprint(request)):
+        return reason
+    if state["step_count"] >= MAX_STEPS - 1:
+        return "Too few steps remain for another web search and a decision."
+    if budget["no_progress_steps"] >= MAX_NO_PROGRESS:
+        return "No progress limit reached."
+    if MAX_ACTIVE_SECONDS - budget["active_seconds"] < WEB_TIMEOUT_SECONDS:
+        return "Too little active time remains for another web search."
+    return None
 
 
 @contextmanager

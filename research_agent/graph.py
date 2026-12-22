@@ -8,17 +8,25 @@ from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 
 from .calculator import calculate
-from .citations import VerificationError, calculation_record, checked_answer, new_passages
-from .contracts import Calculate, InvalidToolCall, validate_action
+from .citations import (
+    ConflictingEvidence, VerificationError, calculation_record, check_tariff_results,
+    checked_answer, new_passages,
+)
+from .contracts import Calculate, InvalidToolCall, WebSearch, validate_action
 from .documents import DocumentRegistry, get_document, load_sample_registry
-from .limits import MAX_STEPS, LimitReached, Step, run_step
+from .limits import (
+    MAX_NO_PROGRESS, MAX_STEPS, LimitReached, Step, run_step, web_retry_stop, web_timeout_error,
+)
 from .offline import WORKSHOP_PLANNER, Planner
 from .state import Calculation, Evidence, ResearchState, ToolAttempt
+from .uncertainty import workshop_issue
 from .vector_search import TfidfIndex, vector_search
 from .web_search import MissingRecording, RecordedWebSearch, load_sample_web_search, web_search
 
 type Handler = Callable[[Step], list[Evidence] | Calculation]
-_EXPECTED_ERRORS = (InvalidToolCall, LimitReached, MissingRecording, TimeoutError, VerificationError)
+_EXPECTED_ERRORS = (
+    InvalidToolCall, LimitReached, MissingRecording, TimeoutError, VerificationError,
+)
 
 
 def _fail(state: ResearchState, error: Exception) -> ResearchState:
@@ -38,6 +46,10 @@ def _fail(state: ResearchState, error: Exception) -> ResearchState:
         "retryable": isinstance(error, TimeoutError),
     })
     state["status"] = "insufficient" if isinstance(error, VerificationError) else "failed"
+    state["stop_reason"] = (
+        "Two conflicting passages share the same evidence ID."
+        if isinstance(error, ConflictingEvidence) else message
+    )
     state["citations"] = []
     state["next_action"] = None
     state["final_answer"] = None
@@ -52,17 +64,27 @@ def _route(state: ResearchState) -> str:
 
 
 def _after_tool(state: ResearchState) -> str:
-    return "decide" if state["status"] == "running" else END
+    if state["status"] != "running":
+        return END
+    # Only a retry carries the previous validated action into the next step.
+    return "web_search" if state["next_action"] is not None else "decide"
 
 
 def _clarify(state: ResearchState) -> dict:
     # Keep the validated question in next_action for the caller.
-    return {"status": "waiting", "final_answer": None, "citations": []}
+    return {
+        "status": "waiting", "stop_reason": "The question needs clarification.",
+        "final_answer": None, "citations": [],
+    }
 
 
 def _finish(state: ResearchState) -> dict:
     complete = bool(state["plan"]) and state["completed_tasks"] == state["plan"]
-    return {"status": "completed" if complete else "insufficient", "next_action": None}
+    return {
+        "status": "completed" if complete else "insufficient",
+        "stop_reason": None if complete else "The available evidence did not complete the plan.",
+        "next_action": None,
+    }
 
 
 class OfflineGraph:
@@ -96,7 +118,10 @@ class OfflineGraph:
         builder.add_node("finish", _finish)
         for name, handler in handlers.items():
             builder.add_node(name, self._tool_node(handler))
-            builder.add_conditional_edges(name, _after_tool, ["decide", END])
+            routes = ["decide", END]
+            if name == "web_search":
+                routes.append("web_search")
+            builder.add_conditional_edges(name, _after_tool, routes)
         builder.add_conditional_edges("decide", _route, [*handlers, "clarify", "finish", END])
         builder.add_edge("clarify", END)
         builder.add_edge("finish", END)
@@ -125,6 +150,7 @@ class OfflineGraph:
         resumed["question"] = question
         resumed["next_action"] = None
         resumed["status"] = "running"
+        resumed["stop_reason"] = None
         return self.invoke(resumed)
 
     def verify_answer(self, state: ResearchState) -> bool:
@@ -145,6 +171,7 @@ class OfflineGraph:
         work = deepcopy(state)
         work["final_answer"] = None
         work["citations"] = []
+        work["stop_reason"] = None
         try:
             with run_step(work) as step:
                 if not work["plan"]:
@@ -161,8 +188,15 @@ class OfflineGraph:
                     work["final_answer"], work["citations"] = checked_answer(
                         work, self._planner, self._registry, self._provider
                     )
-                # Selecting another tool alone does not clear a stalled run.
-                step.made_progress = not state["plan"] or action["kind"] != "tool"
+                # Resolving the initial question is progress. Repeated clarification is not.
+                step.made_progress = action["kind"] == "finish" or (
+                    action["kind"] == "tool" and not state["tool_history"]
+                )
+            if action["kind"] == "clarify":
+                if work["budget"]["no_progress_steps"] >= MAX_NO_PROGRESS:
+                    raise LimitReached("No progress limit reached while clarifying the question.")
+                if work["step_count"] >= MAX_STEPS:
+                    raise LimitReached("Step limit reached.")
         except _EXPECTED_ERRORS as error:
             return _fail(work, error)
         work["next_action"] = action
@@ -174,6 +208,8 @@ class OfflineGraph:
             action = work["next_action"]
             assert action is not None and action["kind"] == "tool"
             new_evidence: list[Evidence] = []
+            issue = None
+            step = None
             try:
                 with run_step(work, action, documents=self._registry.access) as step:
                     attempt = ToolAttempt(
@@ -187,8 +223,26 @@ class OfflineGraph:
                     elif isinstance(result, list):
                         new_evidence = new_passages(work["evidence"], result)
                         step.made_progress = bool(new_evidence)
+                        if result and self._planner.answer_kind == "workshop_cost":
+                            issue = workshop_issue(
+                                work["evidence"] + new_evidence, self._registry.access
+                            )
+                            if not issue and isinstance(step.request, WebSearch):
+                                check_tariff_results(step.request, new_evidence, self._provider)
                     else:
                         raise VerificationError("Expected a list of passages.")
+            except TimeoutError as error:
+                if (
+                    not self._planner.retry_web_timeouts
+                    or step is None or not isinstance(step.request, WebSearch)
+                ):
+                    return _fail(work, error)
+                work["errors"].append(web_timeout_error(work["step_count"]))
+                if reason := web_retry_stop(work, step.request):
+                    work["status"] = "failed"
+                    work["stop_reason"] = reason
+                    work["next_action"] = None
+                return work
             except _EXPECTED_ERRORS as error:
                 return _fail(work, error)
 
@@ -198,6 +252,11 @@ class OfflineGraph:
             if isinstance(result, list):
                 if not result:
                     work["status"] = "insufficient"
+                    work["stop_reason"] = {
+                        "get_document": "The requested document contained no usable passages.",
+                        "web_search": "The recorded web search returned no evidence.",
+                        "vector_search": "No relevant local passages were found.",
+                    }[action["tool"]]
                     return work
                 work["evidence"].extend(new_evidence)
                 work["evidence_steps"].update({
@@ -206,6 +265,9 @@ class OfflineGraph:
             else:
                 work["calculations"].append(result)
             work["completed_tasks"].append(work["plan"][len(work["completed_tasks"])])
+            if issue:
+                work["status"] = "insufficient"
+                work["stop_reason"] = issue
             return work
 
         return execute

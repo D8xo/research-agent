@@ -46,7 +46,8 @@ These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
 web replay, local search, exact retrieval, calculations, graph routing,
-citation support, model reply validation and benchmark isolation with synthetic data.
+citation support, uncertainty, retry limits, model reply validation and
+benchmark isolation with synthetic data.
 The tests substitute model responses. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
@@ -111,8 +112,11 @@ https://birch-quay.example/workshops/tariff-2026
 
 Six decisions and five tool calls consume eleven steps. Vector search finds
 the specification revision. Its document ID selects the exact power section.
-Web replay supplies the tariff. The calculator multiplies power by hours,
-then multiplies that energy by the recorded rate.
+The tariff search reads up to five recorded results in one call. The demo
+keeps the 2026 rate, the archived 2025 rate and the billing FAQ. Only the
+current rate and the two relevant local passages support the estimate.
+The calculator multiplies power by hours, then multiplies that energy by
+the recorded rate.
 
 ### How citation checks work
 
@@ -136,6 +140,12 @@ cannot establish the truth of a source or interpret arbitrary prose.
 Other planners default to returning records and verified formulas without
 a cited narrative.
 
+The workshop checks compare power ratings and tariff statements in the
+supported formats. Different prices for the same period block the estimate.
+A 2025 price, a fixed monthly fee or a notice published after March 2026
+cannot supply the March rate. The checks apply to the retrieved passages.
+They do not search every document for possible disagreements.
+
 ### Clarification and stopping
 
 For an incomplete or unsupported question, the graph returns `waiting`
@@ -148,12 +158,58 @@ print(waiting["next_action"]["question"])
 continued = agent.clarify(waiting, question)
 assert continued["run_id"] == waiting["run_id"]
 assert continued["status"] == "completed"
+assert continued["stop_reason"] is None
 ```
 
-The graph stops on an empty result or an unfinished plan with
-`insufficient`. Invalid decisions, tool failures and exhausted limits
-produce `failed` and a record in `errors`. There are no automatic retries.
+Read `status` and `stop_reason` together. Each new or completed run has a
+null reason. A run that cannot finish returns no answer or citations.
 Calling `invoke` on any stopped or waiting state leaves it unchanged.
+
+| Status | What to expect |
+|---|---|
+| `waiting` | Read `next_action["question"]` and use `clarify` to supply a revised question. Three consecutive unresolved decisions reach the no-progress limit. |
+| `insufficient` | The reason describes missing, conflicting or unverifiable evidence, an empty result or an unfinished plan. The workshop stops before calculating with an unsupported rate. |
+| `failed` | The reason explains an invalid action, a tool failure or a budget limit. Check `errors` for the affected steps. |
+| `completed` | The plan finished. A successful retry can leave earlier timeouts in `errors`. |
+
+### Retrying a web search
+
+When a web search raises `TimeoutError`, the graph can repeat the same
+validated request up to twice. Each retry spends another step and attempt,
+without asking the planner again or repeating successful lookups. A retry
+needs a full 15-second search window and enough steps for the search and a
+subsequent decision. The existing limits can stop retries sooner. For
+example, in the workshop plan the decision to search and two consecutive
+timeouts reach the three-step stall limit.
+
+Each failed call remains in `tool_history` with a corresponding entry in
+`errors`. The `retryable` flag describes a potentially temporary failure.
+The graph only schedules automatic retries for web search timeouts. A
+missing recording, invalid action, empty result, late return rejected by
+the deadline guard or a timeout elsewhere stops without a retry. The
+separate local model check allows just one search.
+
+The example below uses the bundled slow recording. Replay raises the
+timeout immediately without sleeping or contacting a website.
+
+```python
+from research_agent import create_initial_state
+from research_agent.graph import OfflineGraph
+from research_agent.offline import Planner
+
+def archive_search(state):
+    if state["completed_tasks"]:
+        return {"kind": "finish"}
+    return {
+        "kind": "tool", "tool": "web_search",
+        "arguments": {"query": "Birch Quay workshop tariff archive"},
+    }
+
+archive = OfflineGraph(planner=Planner(("Check the archive.",), archive_search))
+stopped = archive.invoke(create_initial_state("Find the archived tariff."))
+assert stopped["status"] == "failed" and len(stopped["tool_history"]) == 3
+print(stopped["stop_reason"])  # Retry limit reached for this request.
+```
 
 The application can supply a different `research_agent.offline.Planner`
 with task descriptions and a function that receives a copy of the state.

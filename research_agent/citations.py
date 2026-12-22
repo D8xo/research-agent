@@ -1,6 +1,5 @@
 """Collect source records and render only answers supported by the current run."""
 
-import re
 from collections import Counter
 from datetime import UTC, date, datetime
 from math import isfinite
@@ -8,11 +7,16 @@ from math import isfinite
 from pydantic import TypeAdapter
 
 from .calculator import display_number, evaluate
-from .contracts import Calculate, GetDocument, VectorSearch, WebSearch, validate_tool_action
+from .contracts import (
+    Calculate, GetDocument, ToolRequest, VectorSearch, WebSearch, validate_tool_action,
+)
 from .documents import DocumentRegistry, section_evidence
-from .limits import request_fingerprint
-from .offline import Planner, workshop_hours
+from .limits import (
+    MAX_RETRIES, MAX_STEPS, MAX_TOOL_ATTEMPTS, request_fingerprint, web_timeout_error,
+)
+from .offline import TARIFF_LIMIT, TARIFF_QUERY, Planner, workshop_hours
 from .state import Calculation, Citation, Evidence, ResearchState
+from .uncertainty import first_statement, power_kw, tariff_rate, workshop_issue
 from .web_search import RecordedWebSearch
 
 _STATE = TypeAdapter(ResearchState)
@@ -22,6 +26,10 @@ _CALCULATION = TypeAdapter(Calculation)
 
 class VerificationError(ValueError):
     """A record or claim lacks the support needed to publish an answer."""
+
+
+class ConflictingEvidence(VerificationError):
+    """One ID was used for different observations."""
 
 
 def new_passages(existing: list[Evidence], incoming: list[Evidence]) -> list[Evidence]:
@@ -35,7 +43,8 @@ def new_passages(existing: list[Evidence], incoming: list[Evidence]) -> list[Evi
                 raise ValueError
             captured = datetime.fromisoformat(row["retrieved_at"])
             if captured.tzinfo != UTC or (
-                row["published_at"] and date.fromisoformat(row["published_at"]) > captured.date()
+                row["published_at"] is not None
+                and date.fromisoformat(row["published_at"]) > captured.date()
             ):
                 raise ValueError
         except ValueError:
@@ -47,7 +56,7 @@ def new_passages(existing: list[Evidence], incoming: list[Evidence]) -> list[Evi
             if first["section"] is not None:
                 first = first | {"retrieved_at": row["retrieved_at"]}
             if row != first:
-                raise VerificationError("Conflicting records for one evidence ID.")
+                raise ConflictingEvidence("Conflicting records for one evidence ID.")
         else:
             known[key] = row
             additions.append(row)
@@ -83,24 +92,42 @@ def _matches_local(
 
 def _check_records(
     state: ResearchState, registry: DocumentRegistry, provider: RecordedWebSearch
-) -> list[Calculate]:
-    """Check the saved observations against their admitted actions and approved sources."""
-    requests = {}
-    calculations = []
+) -> dict[int, ToolRequest]:
+    """Count every admission. Only successful calls can support a claim."""
+    requests: dict[int, ToolRequest] = {}
+    admitted = Counter()
+    timeouts = []
+    retry = None
     previous = 0
     for attempt in state["tool_history"]:
         step = attempt["step"]
-        if attempt["outcome"] != "succeeded" or not previous < step <= state["step_count"]:
+        action = attempt["action"]
+        if not previous < step <= state["step_count"]:
             raise VerificationError("Invalid tool history.")
-        request = validate_tool_action(attempt["action"], documents=registry.access)
-        requests[step] = request
+        if retry is not None and (step != previous + 1 or action != retry):
+            raise VerificationError("A retry must repeat the same request immediately.")
+        request = validate_tool_action(action, documents=registry.access)
+        admitted[request_fingerprint(request)] += 1
         previous = step
-        if isinstance(request, Calculate):
-            calculations.append(request)
+        if attempt["outcome"] == "failed":
+            if not isinstance(request, WebSearch):
+                raise VerificationError("Only a timed-out web search can be retried.")
+            timeouts.append(web_timeout_error(step))
+            retry = action
+        else:
+            requests[step] = request
+            retry = None
 
-    admitted = Counter(request_fingerprint(req) for req in requests.values())
-    if dict(admitted) != state["budget"]["attempts_by_request"]:
+    if (
+        retry is not None
+        or timeouts != state["errors"]
+        or len(requests) != len(state["plan"])
+        or len(state["tool_history"]) > MAX_TOOL_ATTEMPTS
+        or any(count > 1 + MAX_RETRIES for count in admitted.values())
+        or dict(admitted) != state["budget"]["attempts_by_request"]
+    ):
         raise VerificationError("The saved requests do not match the admitted calls.")
+    calculations = [req for req in requests.values() if isinstance(req, Calculate)]
     if len(calculations) != len(state["calculations"]):
         raise VerificationError("Missing or extra calculation.")
     for request, record in zip(calculations, state["calculations"], strict=True):
@@ -122,69 +149,62 @@ def _check_records(
             valid = False
         if not valid:
             raise VerificationError("A passage does not match its recorded source.")
-    return calculations
+    return requests
 
 
-def _quote(row: Evidence) -> Citation:
-    # The supported workshop formats put a self-contained fact in sentence one.
-    sentence = re.split(r"(?<=[.!?])\s+", row["text"].strip(), maxsplit=1)[0]
-    return Citation(evidence_id=row["evidence_id"], quote=sentence)
+def check_tariff_results(
+    search: WebSearch, rows: list[Evidence], provider: RecordedWebSearch
+) -> None:
+    """A partial or altered response cannot rule out a conflicting tariff."""
+    if (
+        search.arguments.query != TARIFF_QUERY
+        or search.arguments.limit != TARIFF_LIMIT
+        or not provider.matches_response(search.arguments, rows)
+    ):
+        raise VerificationError("The workshop tariff search was incomplete.")
 
 
 def _workshop_answer(
-    state: ResearchState, requests: list[Calculate]
+    state: ResearchState, requests: dict[int, ToolRequest],
+    registry: DocumentRegistry, provider: RecordedWebSearch,
 ) -> tuple[str, list[Citation]]:
     """Require positive support for the exact inputs of both multiplications."""
     rows = state["evidence"]
-    history = state["tool_history"]
     hours = workshop_hours(state["question"])
-    if hours is None or len(rows) != 3 or len(requests) != 2:
-        raise VerificationError("Missing workshop inputs.")
-    revision, power, tariff = rows
-    if (
-        [item["action"]["tool"] for item in history]
-        != ["vector_search", "get_document", "web_search", "calculate", "calculate"]
-        or [state["evidence_steps"][row["evidence_id"]] for row in rows]
-        != [item["step"] for item in history[:3]]
-        or revision["section"] != "revision"
-        or power["section"] != "power"
-        or power["source"] != revision["source"]
-        or tariff["evidence_id"] != "web:tariff-2026"
-        or any(
-            row["published_at"] and date.fromisoformat(row["published_at"]) > date(2026, 3, 31)
-            for row in rows
-        )
+    if hours is None or len(rows) < 3 or workshop_issue(rows, registry.access):
+        raise VerificationError("Missing or conflicting workshop inputs.")
+    if [req.tool for req in requests.values()] != [
+        "vector_search", "get_document", "web_search", "calculate", "calculate"
+    ]:
+        raise VerificationError("The calls do not match the workshop plan.")
+
+    revision, power, *results = rows
+    vector_step, lookup_step, search_step, *_ = requests
+    search = requests[search_step]
+    origins = [state["evidence_steps"][row["evidence_id"]] for row in rows]
+    if not isinstance(search, WebSearch) or (
+        origins != [vector_step, lookup_step] + [search_step] * len(results)
     ):
         raise VerificationError("The sources do not match the workshop plan.")
+    check_tariff_results(search, results, provider)
 
-    citations = [_quote(row) for row in rows]
-    spec, rating, price = citations
-    # Match complete statements. A keyword or a number can occur in a denial,
-    # an archived price or instructions embedded in an untrusted passage.
-    current = re.fullmatch(
-        r"(?:Revision [1-9][0-9]* applies to Equipment A at Birch Quay Workshop "
-        r"from 1 February 2026|Equipment A specification revision 2026)\.",
-        spec["quote"],
-    )
-    kilowatts = re.fullmatch(
-        r"Equipment A draws ([0-9]+(?:\.[0-9]+)?) kW "
-        r"(?:at the electrical supply during a standard production cycle|in production)\.",
-        rating["quote"],
-    )
-    rate = re.fullmatch(
-        r"(?:From 1 January through 31 December 2026 the|The) "
-        r"workshop rate is ([0-9]+(?:\.[0-9]+)?) USD per kWh\.",
-        price["quote"],
-    )
-    if not (current and kilowatts and rate):
-        raise VerificationError("A quoted passage does not support the claim.")
+    tariff = next(row for row in results if row["evidence_id"] == "web:tariff-2026")
+    selected = [revision, power, tariff]
+    citations = [
+        Citation(evidence_id=row["evidence_id"], quote=first_statement(row)) for row in selected
+    ]
 
     # These two products need no conversion. Check them independently of Pint.
-    kw, usd_per_kwh = float(kilowatts[1]), float(rate[1])
+    kw, usd_per_kwh = power_kw(power), tariff_rate(tariff)
+    if kw is None or usd_per_kwh is None:
+        raise VerificationError("A quoted passage does not support the claim.")
     kwh = kw * hours
     energy, cost = state["calculations"]
     if (
-        any(request.arguments.operation != "multiply" for request in requests)
+        any(
+            req.arguments.operation != "multiply" for req in requests.values()
+            if isinstance(req, Calculate)
+        )
         or energy["inputs"] != [{"value": kw, "unit": "kW"}, {"value": hours, "unit": "h"}]
         or energy["result"] != {"value": kwh, "unit": "kWh"}
         or cost["inputs"] != [energy["result"], {"value": usd_per_kwh, "unit": "USD/kWh"}]
@@ -216,15 +236,16 @@ def checked_answer(
         checked = _STATE.validate_python(state, strict=True)
         if (
             checked != state
-            or state["errors"]
+            or state["stop_reason"] is not None
+            or (state["errors"] and not planner.retry_web_timeouts)
+            or state["step_count"] > MAX_STEPS
             or state["plan"] != list(planner.tasks)
             or state["completed_tasks"] != state["plan"]
-            or len(state["tool_history"]) != len(state["plan"])
         ):
             raise VerificationError("Incomplete run.")
         requests = _check_records(state, registry, provider)
         if planner.answer_kind == "workshop_cost":
-            return _workshop_answer(state, requests)
+            return _workshop_answer(state, requests, registry, provider)
         # Record-only planners can expose verified formulas, without factual prose.
         return "\n".join(row["formula"] for row in state["calculations"]) or None, []
     except (ValueError, ArithmeticError):

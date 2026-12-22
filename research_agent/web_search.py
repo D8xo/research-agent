@@ -113,6 +113,16 @@ class RecordedWebSearch:
             for source_id in response.source_ids[:args.limit]
         )
 
+    def matches_response(self, args: SearchArgs, rows: list[Evidence]) -> bool:
+        """Require the entire requested window, including potentially conflicting records."""
+        response = self._responses.get(args.query)
+        if response is None:
+            return False
+        return rows == [
+            self._sources[source_id].evidence()
+            for source_id in response.source_ids[:args.limit]
+        ]
+
     def _search(self, args: SearchArgs, timeout_seconds: float) -> list[Evidence]:
         response = self._responses.get(args.query)
         if response is None:

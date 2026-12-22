@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .state import Action, Quantity, ResearchState, ToolAction
+from .uncertainty import power_kw, tariff_rate
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,7 +16,11 @@ class Planner:
     tasks: tuple[str, ...]
     decide: Callable[[ResearchState], object]
     answer_kind: Literal["records", "workshop_cost"] = "records"
+    retry_web_timeouts: bool = True
 
+
+TARIFF_QUERY = "Birch Quay workshop electricity rates"
+TARIFF_LIMIT = 5
 
 _QUESTION = re.compile(
     r"How much does it cost to run Equipment A for ([0-9]+(?:\.[0-9]+)?) "
@@ -52,7 +57,7 @@ def _workshop_decision(state: ResearchState) -> Action:
         return {
             "kind": "clarify",
             "question": (
-                "How many hours should I use (0 to 744)? For this demo, ask "
+                "Please give one duration from 0 to 744 hours for Equipment A in March 2026. Ask "
                 "'How much does it cost to run Equipment A for 8 hours in March 2026?' "
                 "with the number of hours you want."
             ),
@@ -81,31 +86,26 @@ def _workshop_decision(state: ResearchState) -> Action:
         return {
             "kind": "tool",
             "tool": "web_search",
-            "arguments": {"query": "Birch Quay workshop electricity rates", "limit": 1},
+            # Check all captured results so a second applicable rate cannot be hidden.
+            "arguments": {"query": TARIFF_QUERY, "limit": TARIFF_LIMIT},
         }
 
-    passages = {row["evidence_id"]: row["text"] for row in state["evidence"]}
+    passages = {row["evidence_id"]: row for row in state["evidence"]}
     if completed == 3:
         doc = state["evidence"][0]["source"]
-        power = re.match(
-            r"Equipment A draws ([0-9]+(?:\.[0-9]+)?) kW ",
-            passages.get(f"local:{doc}:power", ""),
-        )
-        if power:
+        row = passages.get(f"local:{doc}:power")
+        if row and (power := power_kw(row)) is not None:
             return _multiply(
-                Quantity(value=float(power[1]), unit="kW"),
+                Quantity(value=power, unit="kW"),
                 Quantity(value=hours, unit="h"),
                 "kWh",
             )
     if completed == 4:
-        rate = re.search(
-            r"workshop rate is ([0-9]+(?:\.[0-9]+)?) USD per kWh",
-            passages.get("web:tariff-2026", ""),
-        )
-        if rate:
+        row = passages.get("web:tariff-2026")
+        if row and (rate := tariff_rate(row)) is not None:
             return _multiply(
                 state["calculations"][-1]["result"],
-                Quantity(value=float(rate[1]), unit="USD/kWh"),
+                Quantity(value=rate, unit="USD/kWh"),
                 "USD",
             )
     # An early finish leaves the plan incomplete if a required value was missing.

@@ -146,7 +146,9 @@ def _probe(
         except (ValueError, RecursionError):
             raise InvalidToolCall("Invalid model response.") from None
 
-    planner = Planner(("Look up the recorded workshop tariff.",), decide)
+    planner = Planner(
+        ("Look up the recorded workshop tariff.",), decide, retry_web_timeouts=False
+    )
     graph = OfflineGraph(planner=planner, provider=provider)
     state = graph.invoke(create_initial_state(_QUESTION))
     return CheckResult(state, calls, rate if state["status"] == "completed" else None)

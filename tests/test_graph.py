@@ -65,7 +65,10 @@ def test_all_four_routes_produce_one_serializable_run_without_mutating_input(gra
     assert all(h["outcome"] == "succeeded" for h in history)
     assert [row["evidence_id"] for row in result["evidence"]] == [
         "local:DOC-001:revision", "local:DOC-001:power", "web:tariff-2026",
+        "web:tariff-2025", "web:billing-faq",
     ]
+    assert result["stop_reason"] is None
+    assert history[2]["action"]["arguments"]["limit"] == 5
     assert history[1]["action"]["arguments"] == {
         "document_id": result["evidence"][0]["source"], "section_id": "power",
     }
@@ -118,7 +121,7 @@ def test_changed_sources_drive_the_document_id_power_and_price():
     assert "Ignore this" not in result["final_answer"]
 
 
-def test_missing_rate_stops_before_cost_calculation_without_guessing(monkeypatch):
+def test_missing_rate_stops_before_either_calculation_without_guessing(monkeypatch):
     original = graph_module.web_search
 
     def missing_rate(*args, **kwargs):
@@ -129,9 +132,10 @@ def test_missing_rate_stops_before_cost_calculation_without_guessing(monkeypatch
     monkeypatch.setattr(graph_module, "web_search", missing_rate)
     result = OfflineGraph().invoke(create_initial_state(QUESTION))
     assert result["status"] == "insufficient" and result["final_answer"] is None
-    assert result["completed_tasks"] == result["plan"][:-1]
-    assert attempts(result) == 4
-    assert [row["result"] for row in result["calculations"]] == [{"value": 20, "unit": "kWh"}]
+    assert result["completed_tasks"] == result["plan"][:3]
+    assert attempts(result) == 3 and result["step_count"] == 6
+    assert "electricity rate" in result["stop_reason"]
+    assert result["calculations"] == result["citations"] == []
 
 
 @pytest.mark.parametrize("question", ["", "What is the cost?", QUESTION.replace("8", "745")])
@@ -253,17 +257,17 @@ def test_incomplete_plan_or_empty_result_stops_without_an_answer(proposal):
     assert agent.invoke(result) == result
 
 
-@pytest.mark.parametrize(("proposal", "retryable"), [
-    (tool("web_search", query="Birch Quay workshop tariff archive"), True),
-    (tool("web_search", query="not recorded"), False),
-    (tool("calculate", input={"value": 1e308, "unit": "km"}, target="m"), False),
+@pytest.mark.parametrize("proposal", [
+    tool("web_search", query="not recorded"),
+    tool("calculate", input={"value": 1e308, "unit": "km"}, target="m"),
 ])
-def test_admitted_failure_is_counted_once_and_never_published(proposal, retryable):
+def test_permanent_failure_is_counted_once_and_never_published(proposal):
     result = scripted(proposal).invoke(create_initial_state("Fail safely."))
     assert result["status"] == "failed"
     assert attempts(result) == len(result["tool_history"]) == 1
     assert result["tool_history"][0]["outcome"] == "failed"
-    assert result["errors"][0]["retryable"] is retryable
+    assert result["errors"][0]["retryable"] is False
+    assert result["stop_reason"] == result["errors"][0]["message"]
     assert result["errors"][0]["step"] == result["step_count"] == 2
     assert result["completed_tasks"] == result["evidence"] == result["calculations"] == []
     assert result["next_action"] is result["final_answer"] is None
@@ -276,6 +280,7 @@ def test_graph_passes_the_shorter_run_deadline_to_web_search(monkeypatch):
     result = scripted(tool("web_search", query=RATES)).invoke(state)
     assert result["status"] == "failed" and not result["evidence"]
     assert attempts(result) == 1 and result["errors"][0]["retryable"]
+    assert "active time" in result["stop_reason"]
 
 
 def test_deadline_on_exit_discards_a_late_success(monkeypatch):

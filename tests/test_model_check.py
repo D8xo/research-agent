@@ -103,6 +103,20 @@ def test_bad_followup_cannot_claim_success_or_trigger_a_second_tool(bad):
     assert "private-marker" not in json.dumps(result.state)
 
 
+def test_compatibility_probe_never_retries_a_slow_recorded_search():
+    provider = RecordedWebSearch(json.dumps({
+        "sources": [],
+        "responses": [{
+            "query": SEARCH["arguments"]["query"], "elapsed_seconds": 20, "source_ids": [],
+        }],
+    }).encode())
+    result, _ = replay(FIRST, provider=provider)
+    assert not result.passed and result.calls == 1
+    assert result.state["status"] == "failed" and result.state["step_count"] == 2
+    assert result.state["tool_history"] == [{"step": 2, "action": SEARCH, "outcome": "failed"}]
+    assert "timed out" in result.state["stop_reason"]
+
+
 def test_timeout_has_no_automatic_retry_or_sensitive_error_text():
     def timeout(_):
         raise TimeoutError("private-marker")

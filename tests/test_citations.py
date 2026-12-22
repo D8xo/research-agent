@@ -39,16 +39,19 @@ def test_answer_cites_observed_passages_and_survives_json_without_tool_replay(
     saved = json.loads(json.dumps(run, allow_nan=False))
     assert saved["evidence_steps"] == {
         "local:DOC-001:revision": 2, "local:DOC-001:power": 4, "web:tariff-2026": 6,
+        "web:tariff-2025": 6, "web:billing-faq": 6,
     }
     summary = saved["final_answer"].splitlines()[0]
     assert len(saved["citations"]) == 3
-    for citation, row in zip(saved["citations"], saved["evidence"], strict=True):
+    for citation, row in zip(saved["citations"], saved["evidence"][:3], strict=True):
         key = row["evidence_id"]
         assert citation["evidence_id"] == key
         assert citation["quote"] and citation["quote"] in row["text"]
         assert f"[{key}]" in summary
         assert f"[{key}] {citation['quote']}" in saved["final_answer"]
-    assert saved["evidence"][-1]["source"] in saved["final_answer"]
+    assert saved["evidence"][2]["source"] in saved["final_answer"]
+    assert "web:tariff-2025" not in saved["final_answer"]
+    assert "web:billing-faq" not in saved["final_answer"]
     assert "12 USD" not in saved["final_answer"]
 
     def forbidden(*args, **kwargs):
@@ -219,9 +222,11 @@ def test_graph_refuses_corrupt_tool_outputs(monkeypatch, failure):
     agent = OfflineGraph()
     result = agent.invoke(create_initial_state(QUESTION))
     assert_withheld(result, agent)
-    if failure == "conflict":
-        assert result["step_count"] == 6
+    if failure in {"price", "conflict"}:
+        assert result["step_count"] == 6 and result["calculations"] == []
         assert "web:tariff-2026" not in result["evidence_steps"]
+        if failure == "conflict":
+            assert "conflicting passages" in result["stop_reason"]
         assert result["tool_history"][-1]["outcome"] == "failed"
         assert "private-marker" not in json.dumps(result)
     else:
@@ -246,7 +251,11 @@ def test_matching_number_in_a_real_recording_is_not_enough(text):
     agent = OfflineGraph(provider=RecordedWebSearch(json.dumps(data).encode()))
     result = agent.invoke(create_initial_state(QUESTION))
     assert result["evidence"][-1]["text"] == text
-    assert_withheld(result, agent)
+    assert result["status"] == "insufficient" and result["step_count"] == 6
+    assert "electricity rate" in result["stop_reason"]
+    assert result["next_action"] is result["final_answer"] is None
+    assert result["errors"] == result["calculations"] == result["citations"] == []
+    assert not agent.verify_answer(result)
 
 
 def test_late_verification_discards_the_answer_and_citations(monkeypatch):

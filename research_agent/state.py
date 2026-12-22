@@ -84,6 +84,7 @@ class ResearchState(TypedDict):
     step_count: int
     budget: RunBudget
     status: Literal["running", "waiting", "completed", "insufficient", "failed"]
+    stop_reason: str | None
     final_answer: str | None
 
 
@@ -108,5 +109,6 @@ def create_initial_state(question: str) -> ResearchState:
             "attempts_by_request": {},
         },
         "status": "running",
+        "stop_reason": None,
         "final_answer": None,
     }

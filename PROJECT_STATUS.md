@@ -2,11 +2,46 @@
 
 ## Current checkpoint
 
-- **Task 09** implemented and verified on 2026-12-22. Owner review is pending.
-- **Progress** is 11 of 26 tasks implemented, with 15 remaining including Task 16A.
-- **Stopping point** is the verified, cited workshop answer. The offline graph remains in memory and the deterministic planner is still the default.
-- **Next proposed task** is 10, handling uncertainty, retries and stopping. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 09. Keep the frozen benchmark closed during development.
+- **Task 10** implemented and verified on 2026-12-22. Owner review is pending.
+- **Progress** is 12 of 26 tasks implemented, with 14 remaining including Task 16A.
+- **Stopping point** is the in-memory offline graph with explicit stopping reasons, checks for missing or conflicting evidence and bounded web search retries.
+- **Next proposed task** is 11, saving isolated runs in SQLite. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 10. Keep the frozen benchmark closed during development.
+
+## Task 10 record
+
+| File | Work |
+|---|---|
+| `research_agent/state.py` | Added a per-run `stop_reason` for waiting, insufficient and failed outcomes. |
+| `research_agent/graph.py` | Routed web timeouts back to the same guarded search. Bounded clarification and stopped when evidence was missing or contradictory. |
+| `research_agent/limits.py` | Shared admission limits with retry scheduling and checked remaining time and steps. |
+| `research_agent/uncertainty.py` | Checked the workshop revision, power rating, dates and competing prices using the supported sample statements. |
+| `research_agent/offline.py` | Requested the full recorded tariff response and reused the evidence checks when selecting inputs. |
+| `research_agent/web_search.py`, `research_agent/citations.py` | Checked the entire tariff response and reconciled successful calls, retry errors and admission counts when verifying answers. |
+| `research_agent/model_check.py` | Kept the compatibility check limited to one recorded search. |
+| `tests/test_retries.py`, `tests/test_uncertainty.py` | Tested successful retries, exhausted budgets, altered histories, repeated clarification and conflicting or missing evidence. |
+| `tests/test_graph.py`, `tests/test_citations.py`, `tests/test_model_check.py` | Checked the additional retained passages, earlier stops and compatibility check limit. |
+| `README.md`, `PROJECT_STATUS.md` | Documented the outcomes, timeout example, measured checks and review checkpoint. |
+
+Only a web search that raises `TimeoutError` can repeat automatically. Each retry reuses the same validated action, spends a fresh step and attempt, and leaves previous work intact. Scheduling requires room for a full 15-second search and a subsequent decision. The two-retry maximum, 12-attempt budget, 30-step budget, 120-second active time and three-step stall limit all still apply. The stall limit can end retries earlier. The compatibility check opts out.
+
+A recovered answer must account for every failed search and its matching timeout. Only the successful step can supply evidence. The workshop keeps up to five recorded web results, checks for conflicting rates and cites only the applicable rate and the two selected local passages. These checks cover the known workshop formats and retrieved records. They cannot resolve arbitrary prose or detect disagreements outside that evidence.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_uncertainty.py tests/test_retries.py tests/test_graph.py tests/test_citations.py tests/test_limits.py tests/test_model_check.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- All 422 baseline tests passed. The final focused run passed 170 tests and the guarded full suite passed 457. The guard observed zero attempts to connect to the network, open the real model assets or access the protected benchmark.
+- All three README graph examples passed. Across 24 durations, the displayed answers and formulas matched independent decimal arithmetic exactly. Numeric state values agreed within 1e-12.
+- A simulated web timeout followed by success produced the verified 3 USD estimate in 12 steps and six tool calls. The successful search at step 7 supplied the web evidence. The slow archive recording stopped after three failed attempts. A repeated ambiguous question stopped after three decisions without any tool calls.
+- A separate check caught automatic retries in the one-search compatibility probe. After the correction, a synthetic slow recording stopped after one call. Eight additional date and price examples passed after adjusting the supported March statements and historical qualifiers.
+- Twelve runs shared one compiled graph across four workers. Four succeeded immediately, four recovered after one timeout and four stopped at the no-progress limit. All retained independent IDs and histories.
+- No dependencies were installed. No live search, real model inference, persistent storage, process restart or held-out evaluation was performed. Task 11 has not started.
 
 ## Task 09 record
 
@@ -341,7 +376,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 09, including 02A and 08A, are implemented. Tasks 10 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 10, including 02A and 08A, are implemented. Tasks 11 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
