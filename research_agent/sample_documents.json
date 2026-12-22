@@ -1,0 +1,77 @@
+[
+  {
+    "document_id": "DOC-001",
+    "title": "Birch Quay Workshop | Equipment A operating specification",
+    "published_at": "2026-01-12",
+    "sections": [
+      {
+        "section_id": "revision",
+        "text": "Revision 2 applies to Equipment A at Birch Quay Workshop from 1 February 2026. It supersedes the original specification in DOC-005."
+      },
+      {
+        "section_id": "power",
+        "text": "Equipment A draws 2.5 kW at the electrical supply during a standard production cycle. This rating includes the drive and the cooling fan."
+      }
+    ]
+  },
+  {
+    "document_id": "DOC-002",
+    "title": "Birch Quay Workshop | Energy measurement notes",
+    "published_at": "2026-02-18",
+    "sections": [
+      {
+        "section_id": "meter",
+        "text": "The inlet meter on Equipment A recorded 5.0 kWh over two hours of uninterrupted standard production. The test excluded standby time."
+      },
+      {
+        "section_id": "efficiency",
+        "text": "The drive converts 90 percent of its electrical input into mechanical output. The inlet meter already includes conversion losses. Use the metered electrical input for electricity costs."
+      }
+    ]
+  },
+  {
+    "document_id": "DOC-003",
+    "title": "Birch Quay Workshop | Electricity tariff for 2026",
+    "published_at": "2025-12-15",
+    "sections": [
+      {
+        "section_id": "rate",
+        "text": "From 1 January through 31 December 2026 the workshop pays 0.15 USD per kWh of metered electricity. The same rate applies at all hours."
+      },
+      {
+        "section_id": "fees",
+        "text": "The workshop pays a separate fixed monthly account fee of 12 USD. Exclude this fee when estimating the additional cost of running a single machine."
+      }
+    ]
+  },
+  {
+    "document_id": "DOC-004",
+    "title": "Birch Quay Workshop | Operating and maintenance log",
+    "published_at": "2026-03-03",
+    "sections": [
+      {
+        "section_id": "schedule",
+        "text": "A normal shift schedules Equipment A for eight hours of standard production. The machine is powered off outside the shift."
+      },
+      {
+        "section_id": "maintenance",
+        "text": "The workshop records maintenance downtime separately from production hours. During the March inspection the drive was idle for one scheduled hour."
+      }
+    ]
+  },
+  {
+    "document_id": "DOC-005",
+    "title": "Birch Quay Workshop | Archived Equipment A specification",
+    "published_at": "2024-08-20",
+    "sections": [
+      {
+        "section_id": "revision",
+        "text": "Revision 1 describes the original Equipment A drive installed in August 2024. The rating applies only to that drive."
+      },
+      {
+        "section_id": "power",
+        "text": "The original Equipment A drive and cooling fan together draw 3.0 kW during standard production."
+      }
+    ]
+  }
+]

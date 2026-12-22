@@ -2,10 +2,36 @@
 
 ## Current checkpoint
 
-- **Task 03** implemented and tested on 2026-12-22. Owner review is pending.
-- **Stopping point** is validated tool requests and per-run limits. No tool handler or graph node was implemented.
-- **Next proposed task** is 04, the sample document collection, approved registry and exact document or section retrieval. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 03. Keep the final benchmark closed during development.
+- **Task 04** implemented and verified on 2026-12-22. Owner review is pending.
+- **Stopping point** is exact lookup of whole documents and individual sections from an approved sample registry. No index has been built.
+- **Next proposed task** is 05, TF-IDF indexing and vector search over the approved passages. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 04. Keep the frozen benchmark closed during development.
+
+## Task 04 record
+
+| File | Work |
+|---|---|
+| `research_agent/documents.py` | Added a validated, read-only registry and the `get_document` handler. |
+| `research_agent/sample_documents.json` | Added five fictional workshop documents with ten sections, including separate current and archived specifications. |
+| `pyproject.toml` | Declared the sample JSON as package data. |
+| `tests/test_documents.py` | Checked exact text, metadata, isolation, permission changes, invalid IDs, malformed collections and access through a budgeted step. |
+| `README.md` | Documented the catalog and a working retrieval example. |
+| `PROJECT_STATUS.md` | Recorded the results and next checkpoint. |
+
+The application loads one fixed collection. It derives permissions from validated records and checks them on each request. The tool accepts IDs only and makes no file reads during a lookup. Whole documents produce one evidence record per section in source order. A single section has the same citation ID and text whether fetched alone or within its document. Each lookup returns fresh records with a UTC retrieval time.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_documents.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The starting suite passed 128 tests. All 34 focused retrieval tests and all 162 tests in the full suite passed. A guarded run observed zero attempts to open or list the private benchmark or its manifest and zero DNS or network connection attempts.
+- Compared all ten sections with their source text and metadata. The README example returned `local:DOC-001:power` with the 2.5 kW rating in one step and one tool attempt. The archived 3.0 kW passage stayed separate.
+- Verified the package-data declaration and local source execution. No distribution was built or installed. These are demo sources, separate from the future development evaluation cases. Cross-split overlap review remains due before benchmark use. No research workflow or held-out evaluation was run.
 
 ## Task 03 record
 
@@ -134,7 +160,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01, 02, 02A and 03 are implemented. Tasks 04 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01, 02, 02A, 03 and 04 are implemented. Tasks 05 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

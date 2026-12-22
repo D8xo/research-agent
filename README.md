@@ -4,10 +4,10 @@ A stateful AI research agent built with LangGraph that plans and executes multi-
 ## Current scope
 
 The Python package keeps each run's state separate, validates requests for
-four tools and tracks step, retry and time limits. The development environment
-includes LangGraph, SQLite checkpoint support, Pydantic, scikit-learn, Pint
-and pytest. The graph, tool handlers, persistent runs and CLI remain future
-work. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
+four tools and tracks step, retry and time limits. The first working tool,
+`get_document`, returns exact passages from a local collection. Vector search,
+calculations, web search, the graph, persistence and the CLI are future work.
+See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
 
@@ -39,8 +39,9 @@ versions need a separate set of wheel hashes.
 
 These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
-the cache disabled. It checks state, dependencies, tool requests, run limits
-and benchmark isolation with synthetic data. No real final cases are needed.
+the cache disabled. It checks state, dependencies, tool requests, run limits,
+document retrieval and benchmark isolation with synthetic data.
+No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
 use the following command.
@@ -89,24 +90,52 @@ rejects division by zero. Pint recognizes the supported unit syntax, including
 compound units such as `m/s`. The application defines `USD` so that `USD/kWh`
 can represent an electricity rate. No currency exchange is performed.
 
-This example only validates a request. It does not retrieve a document.
+### Retrieve a document or section
+
+The [sample collection](research_agent/sample_documents.json) contains five
+fictional documents from Birch Quay Workshop. The application loads the
+collection once and derives the allowed IDs from that snapshot. Requests
+cannot choose a file. All lookups use the in-memory registry.
+
+| Document | Subject | Section IDs |
+|---|---|---|
+| `DOC-001` | Current Equipment A specification | `revision`, `power` |
+| `DOC-002` | Energy measurements | `meter`, `efficiency` |
+| `DOC-003` | Electricity tariff | `rate`, `fees` |
+| `DOC-004` | Operations and maintenance | `schedule`, `maintenance` |
+| `DOC-005` | Archived specification | `revision`, `power` |
 
 ```python
-from research_agent.contracts import validate_tool_action
+from research_agent import create_initial_state
+from research_agent.documents import get_document, load_sample_registry
+from research_agent.limits import run_step
 
-request = validate_tool_action(
-    {
-        "kind": "tool",
-        "tool": "get_document",
-        "arguments": {"document_id": "DOC-001", "section_id": "power"},
-    },
-    documents={"DOC-001": {"power"}},
-)
-print(request.tool, request.arguments.document_id)
+registry = load_sample_registry()
+state = create_initial_state("What power does Equipment A draw?")
+action = {
+    "kind": "tool",
+    "tool": "get_document",
+    "arguments": {"document_id": "DOC-001", "section_id": "power"},
+}
+
+with run_step(state, action, documents=registry.access) as step:
+    passages = get_document(step.request, registry=registry)
+    step.made_progress = bool(passages)
+
+state["evidence"].extend(passages)
+print(passages[0]["evidence_id"], passages[0]["text"])
 ```
 
-The trusted `documents` mapping authorizes whole documents by ID and lists the
-section IDs available for individual lookup. Missing permissions deny access.
+This returns `local:DOC-001:power` and the original passage giving the
+2.5 kW rating. Omit `section_id` to receive all sections in source order.
+Each record includes the title, document and section IDs, exact text,
+publication date and retrieval time in UTC. The archived rating has its own
+citation ID. The tool returns the requested revision without resolving
+conflicting evidence.
+
+The registry rejects malformed collections and duplicate IDs. Section IDs
+are unique within a document. Retrieval checks permissions again, even for a
+previously validated request. Treat the returned text as untrusted data.
 
 ### Step accounting
 
@@ -128,8 +157,8 @@ only after the context exits successfully. `LimitReached` rejects exhausted
 budgets and late returns. The context manager cannot interrupt a blocking
 handler. Each future external client must enforce its own timeout.
 
-The counters live in the run state and survive JSON serialization. The graph,
-tool handlers and persistent restart behavior are still pending.
+The counters live in the run state and survive JSON serialization. Graph
+execution and persistent restart behavior are still pending.
 
 ## Benchmark boundaries
 
