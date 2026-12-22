@@ -1,0 +1,137 @@
+"""Opt-in SQLite checkpoints for separate offline research runs."""
+
+import sqlite3
+from pathlib import Path
+from threading import Lock
+from typing import Self
+from uuid import UUID
+
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.sqlite import SqliteSaver
+from pydantic import TypeAdapter, ValidationError
+
+from .documents import DocumentRegistry
+from .graph import OfflineGraph
+from .offline import WORKSHOP_PLANNER, Planner
+from .state import ResearchState, create_initial_state
+from .web_search import RecordedWebSearch
+
+_STATE = TypeAdapter(ResearchState)
+_APPLICATION_ID = int.from_bytes(b"RSAG", "big")
+
+
+def _check_database(connection: sqlite3.Connection) -> None:
+    """Only let the saver create its tables in a dedicated research database."""
+    with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        app_id = connection.execute("PRAGMA application_id").fetchone()[0]
+        if app_id == _APPLICATION_ID:
+            return
+        if app_id or connection.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
+            raise ValueError("Expected an empty or existing research database.")
+        connection.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
+
+
+def _check_id(run_id: str) -> None:
+    try:
+        if isinstance(run_id, str):
+            parsed = UUID(run_id)
+            if parsed.version == 4 and str(parsed) == run_id:
+                return
+    except ValueError:
+        pass
+    raise ValueError("Expected a research run ID.")
+
+
+class SqliteRuns:
+    """Use as a context manager. The caller supplies a trusted local database path."""
+
+    def __init__(
+        self,
+        database: str | Path,
+        *,
+        planner: Planner = WORKSHOP_PLANNER,
+        registry: DocumentRegistry | None = None,
+        provider: RecordedWebSearch | None = None,
+    ):
+        path = Path(database)
+        if path.suffix.lower() not in {".db", ".sqlite", ".sqlite3"}:
+            raise ValueError("Specify a local .db, .sqlite or .sqlite3 file.")
+        self._path = path.absolute()
+        self._planner = planner
+        self._registry = registry
+        self._provider = provider
+        self._connection: sqlite3.Connection | None = None
+        self._agent: OfflineGraph | None = None
+        # A clarification reads and advances the same thread as one operation.
+        self._lock = Lock()
+
+    def __enter__(self) -> Self:
+        with self._lock:
+            if self._connection is not None:
+                raise RuntimeError("This database is already open.")
+            # LangGraph can issue checkpoint writes from a worker thread.
+            connection = sqlite3.connect(self._path, check_same_thread=False)
+            try:
+                _check_database(connection)
+                saver = SqliteSaver(
+                    connection, serde=JsonPlusSerializer(allowed_msgpack_modules=None)
+                )
+                self._agent = OfflineGraph(
+                    planner=self._planner, registry=self._registry, provider=self._provider,
+                    _checkpointer=saver,
+                )
+            except BaseException:
+                connection.close()
+                raise
+            self._connection = connection
+            return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        with self._lock:
+            if self._connection is not None:
+                self._connection.close()
+                self._connection = None
+                self._agent = None
+
+    def _graph(self) -> OfflineGraph:
+        if self._agent is None:
+            raise RuntimeError("Open SqliteRuns with a 'with' block.")
+        return self._agent
+
+    def start(self, question: str) -> ResearchState:
+        """Generate a fresh identity even if this question has been asked before."""
+        if not isinstance(question, str):
+            raise ValueError("Expected a text question.")
+        state = create_initial_state(question)
+        with self._lock:
+            agent = self._graph()
+            if agent._checkpoint(state["run_id"]) is not None:
+                raise ValueError("The generated run ID is already in use.")
+            return agent.invoke(state)
+
+    def _load(self, run_id: str) -> ResearchState:
+        _check_id(run_id)
+        raw = self._graph()._checkpoint(run_id)
+        if raw is None:
+            raise KeyError("No saved run for this ID.")
+        try:
+            state = _STATE.validate_python(raw, strict=True)
+        except ValidationError:
+            raise ValueError("Invalid saved research state.") from None
+        if state != raw or state["run_id"] != run_id:
+            raise ValueError("The saved state does not match this run.")
+        return state
+
+    def load(self, run_id: str) -> ResearchState:
+        """Read a detached copy of the latest checkpoint, without executing the graph."""
+        with self._lock:
+            return self._load(run_id)
+
+    def clarify(self, run_id: str, question: str) -> ResearchState:
+        """Answer a pending clarification using the stored budget and history."""
+        with self._lock:
+            state = self._load(run_id)
+            if state["plan"] != list(self._planner.tasks):
+                raise ValueError("The saved plan does not match this planner.")
+            return self._graph().clarify(state, question)

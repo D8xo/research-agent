@@ -2,11 +2,41 @@
 
 ## Current checkpoint
 
-- **Task 10** implemented and verified on 2026-12-22. Owner review is pending.
-- **Progress** is 12 of 26 tasks implemented, with 14 remaining including Task 16A.
-- **Stopping point** is the in-memory offline graph with explicit stopping reasons, checks for missing or conflicting evidence and bounded web search retries.
-- **Next proposed task** is 11, saving isolated runs in SQLite. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 10. Keep the frozen benchmark closed during development.
+- **Task 11** implemented and verified on 2026-12-22. Owner review is pending.
+- **Progress** is 13 of 26 tasks implemented, with 13 remaining including Task 16A.
+- **Stopping point** is opt-in SQLite persistence with run isolation, fresh-process reloads and saved clarification. In-memory execution remains the default.
+- **Next proposed task** is 12, recovering interrupted tool work and testing reuse of saved calls. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 11. Keep the frozen benchmark closed during development.
+
+## Task 11 record
+
+| File | Work |
+|---|---|
+| `research_agent/graph.py` | Added optional synchronous LangGraph checkpoints keyed by run ID and a way to read the latest state without executing graph nodes. |
+| `research_agent/persistence.py` | Added the `SqliteRuns` context manager for starting, loading and clarifying runs. Checked database ownership, run IDs and stored state structure. |
+| `tests/test_persistence.py` | Added 20 checks covering fresh-process reads, intermediate states, concurrent calls, saved limits, isolation, invalid data and connection cleanup. |
+| `pyproject.toml` | Declared the directly used `langgraph-checkpoint` dependency. Version 4.4.1 is already pinned and installed. |
+| `README.md`, `PROJECT_STATUS.md` | Added a PowerShell walkthrough, storage guidance, results and the next review checkpoint. |
+
+`OfflineGraph()` still runs in memory. In a `with SqliteRuns(path)` block, `start(question)` generates a new run ID and uses it as the LangGraph thread ID. SQLite saves the graph state before the next step. `load(run_id)` returns a detached state. `clarify(run_id, question)` reads the waiting state from storage and preserves its ID, history and limits. A caller cannot submit an edited copy as a checkpoint.
+
+Use a trusted, dedicated local file and one writer per run. Operations on the same handle are serialized. The database and its SQLite sidecars can contain unencrypted questions, evidence, tool inputs and answers. Run IDs separate histories but do not provide access control. Reopening saved states and continuing a waiting run are covered here. Mid-tool interruption recovery belongs to Task 12.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_persistence.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The baseline passed 457 tests. All 20 persistence tests and all 477 tests in the final full run passed. The guard recorded zero attempts to access the network, protected benchmark or local model assets. The first test guard blocked the reader process before it ran. Specifying the virtual environment's Python executable explicitly allowed the intended reader.
+- A new Python interpreter loaded two completed states in reverse ID order. Every field matched and both answers verified. The stored histories included all steps from 0 through 11.
+- Independently, a writer exited after saving two completed runs and one waiting run. A separate reader with graph execution and all four tools disabled matched all three full-state fingerprints. The runs had 14, 14 and 4 checkpoints respectively. A third process clarified the waiting question. Only its history changed, to 18 checkpoints. The 16-hour estimate was 6 USD. SQLite integrity checks passed.
+- Repeated questions received independent IDs. Two connections saw each other's committed changes. Concurrent clarification attempts on one handle advanced the same waiting state only once. Reopening did not reset the stall limit. An unrelated SQLite database remained byte-for-byte unchanged.
+- The PowerShell walkthrough printed `completed waiting` and the four-hour estimate of 1.5 USD. The eight-hour estimate remained 3 USD. Temporary databases were removed. All seven runtime dependency ranges accept the installed versions.
+- No installation, real model inference, live search, interrupted tool replay or held-out evaluation was performed. Task 12 has not started.
 
 ## Task 10 record
 
@@ -376,7 +406,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 10, including 02A and 08A, are implemented. Tasks 11 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 11, including 02A and 08A, are implemented. Tasks 12 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

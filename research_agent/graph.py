@@ -1,9 +1,10 @@
-"""Sequential, in-memory LangGraph routing for the four offline tools."""
+"""Sequential LangGraph routing for the four offline tools."""
 
 from collections.abc import Callable
 from contextvars import Context
 from copy import deepcopy
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 
@@ -96,6 +97,7 @@ class OfflineGraph:
         planner: Planner = WORKSHOP_PLANNER,
         registry: DocumentRegistry | None = None,
         provider: RecordedWebSearch | None = None,
+        _checkpointer: BaseCheckpointSaver | None = None,
     ):
         self._planner = planner
         self._registry = registry if registry is not None else load_sample_registry()
@@ -125,7 +127,16 @@ class OfflineGraph:
         builder.add_conditional_edges("decide", _route, [*handlers, "clarify", "finish", END])
         builder.add_edge("clarify", END)
         builder.add_edge("finish", END)
-        self._graph = builder.compile()
+        self._graph = builder.compile(checkpointer=_checkpointer)
+
+    def _checkpoint(self, run_id: str) -> ResearchState | None:
+        """Read one thread without invoking nodes or inheriting external tracing."""
+        def read() -> ResearchState | None:
+            with tracing_context(enabled=False, parent=False):
+                snapshot = self._graph.get_state({"configurable": {"thread_id": run_id}})
+                return snapshot.values if snapshot.created_at is not None else None
+
+        return Context().run(read)
 
     def invoke(self, state: ResearchState) -> ResearchState:
         """Run a copy to a terminal or waiting state without inheriting external tracing."""
@@ -135,7 +146,14 @@ class OfflineGraph:
         def execute() -> ResearchState:
             with tracing_context(enabled=False, parent=False):
                 # Leave room for the final transition after the last budgeted step.
-                return self._graph.invoke(state, {"recursion_limit": MAX_STEPS + 3})
+                config = {"recursion_limit": MAX_STEPS + 3}
+                if self._graph.checkpointer is None:
+                    return self._graph.invoke(state, config)
+                return self._graph.invoke(
+                    state,
+                    {**config, "configurable": {"thread_id": state["run_id"]}},
+                    durability="sync",
+                )
 
         return Context().run(execute)
 

@@ -8,10 +8,11 @@ four tools and tracks step, retry and time limits. All four tools work offline.
 `web_search` replays fictional recorded responses, `vector_search` finds
 relevant local sections, `get_document` retrieves approved documents or
 sections by ID and `calculate` performs arithmetic and unit conversions.
-An in-memory LangGraph workflow routes between them and verifies a cited
-workshop cost estimate. An optional local model check exercises one recorded
-web search through the same graph. Live web access, general model planning,
-persistence and the research CLI are future work.
+A LangGraph workflow routes between them and verifies a cited workshop
+cost estimate. It runs in memory by default, with optional SQLite checkpoints
+for separate runs. An optional local model check exercises one recorded web
+search through the same graph. Live web access, general model planning,
+interrupted tool recovery and the research CLI are future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
@@ -46,8 +47,8 @@ These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
 web replay, local search, exact retrieval, calculations, graph routing,
-citation support, uncertainty, retry limits, model reply validation and
-benchmark isolation with synthetic data.
+citation support, uncertainty, retry limits, SQLite reloads in a fresh Python
+process, model reply validation and benchmark isolation with synthetic data.
 The tests substitute model responses. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
@@ -73,8 +74,8 @@ and no answer.
 
 `ResearchState` is a `TypedDict`. It describes the expected shape for Python
 type checkers. The application validates tool requests separately at runtime.
-The state uses JSON-compatible values so future checkpoints can store it.
-Creating a fresh state does not resume an earlier run.
+The state uses JSON-compatible values. Creating a fresh state always
+starts a separate run.
 
 ## Run the offline graph
 
@@ -217,6 +218,66 @@ Each decision must request one allowed tool, ask for clarification or
 finish. The graph validates the decision before routing it. Reuse the
 compiled graph across runs and call `create_initial_state` for each new
 question. External tracing is disabled during offline execution.
+
+## Save and reopen runs in SQLite
+
+`OfflineGraph()` keeps the existing in-memory behavior. To save work, use
+`SqliteRuns` with a dedicated local database. The parent folder must exist.
+Use a new file or a database this application created. No database server,
+model or API key is required.
+
+Run both commands in one PowerShell session from the workspace root. The
+first Python process creates a completed run and a waiting run. The second
+opens the same file and receives only their IDs.
+
+```powershell
+$runIds = @"
+from research_agent.persistence import SqliteRuns
+
+question = "How much does it cost to run Equipment A for 8 hours in March 2026?"
+with SqliteRuns("research-runs.sqlite3") as runs:
+    print(runs.start(question)["run_id"])
+    print(runs.start("How much will it cost?")["run_id"])
+"@ | .\.venv\Scripts\python.exe -B -
+$runIds
+
+@"
+import sys
+from research_agent.persistence import SqliteRuns
+
+with SqliteRuns("research-runs.sqlite3") as runs:
+    completed = runs.load(sys.argv[1])
+    waiting = runs.load(sys.argv[2])
+    print(completed["status"], waiting["status"])
+    question = "How much does it cost to run Equipment A for 4 hours in March 2026?"
+    clarified = runs.clarify(waiting["run_id"], question)
+    print(clarified["calculations"][-1]["result"])
+    assert runs.load(completed["run_id"]) == completed
+"@ | .\.venv\Scripts\python.exe -B - @runIds
+```
+
+The second process prints `completed waiting`, then the four-hour
+estimate of 1.5 USD. The first run keeps its eight-hour estimate of 3 USD.
+Save the IDs if you want to look up either run later.
+
+- `start(question)` creates a new run even for a repeated question. Its
+  generated UUID is the LangGraph thread ID. The graph saves each step
+  synchronously before moving on.
+- `load(run_id)` returns a detached copy of the latest saved state.
+  It checks the state shape and ID without running the planner or tools.
+  A malformed ID raises `ValueError`. An unknown ID raises `KeyError`.
+- `clarify(run_id, question)` reads the current waiting state and continues
+  with the same ID, history and remaining budget. Reopen with the same
+  planner and data. Use one writer per run. Each open handle serializes
+  its operations and closes its connection when the `with` block ends.
+
+Keep the database and any `-wal` and `-shm` files private. Checkpoints
+include the questions, passages, answers and tool history in unencrypted
+form. Open only trusted files. Run IDs separate the histories within the
+database. Anyone with access to the file can read them.
+
+Reopening a saved state does not automatically resume an interrupted
+tool call. Recovery around tool execution is scheduled separately.
 
 ## Optional local model compatibility check
 
@@ -489,8 +550,8 @@ budgets and late returns. The context manager cannot interrupt a blocking
 handler. Each future external client must enforce its own timeout.
 
 The counters live in the run state and survive JSON serialization. The
-offline graph uses them for decisions and tool calls. Durable checkpoints
-and restart after a process interruption are still pending.
+offline graph uses them for decisions and tool calls. SQLite checkpoints
+preserve these counters across sessions, including pauses for clarification.
 
 ## Benchmark boundaries
 
