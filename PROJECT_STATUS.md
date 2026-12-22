@@ -2,10 +2,41 @@
 
 ## Current checkpoint
 
-- **Task 07** implemented and verified on 2026-12-22. Owner review is pending.
-- **Stopping point** is offline web search replay. All four tools now work individually. Graph routing has not started.
-- **Next proposed task** is 08, routing a deterministic offline LangGraph workflow. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 07. Keep the frozen benchmark closed during development.
+- **Task 08** implemented and verified on 2026-12-22. Owner review is pending.
+- **Stopping point** is the deterministic in-memory graph. The workshop example uses all four tools, returns the calculator formulas and can pause for clarification. No model integration has started.
+- **Next proposed task** is 08A, a separate compatibility check with one approved model. Wait for the owner to authorize it and specify the model and cost limit before any live call.
+- **Blockers** none for Task 08. Keep the frozen benchmark closed during development.
+
+## Task 08 record
+
+| File | Work |
+|---|---|
+| `research_agent/graph.py` | Compiled conditional LangGraph routes for the four tools, clarification, finish and bounded stops. |
+| `research_agent/offline.py` | Added a replaceable decision function and the deterministic workshop plan. |
+| `research_agent/contracts.py` | Validated clarification and finish decisions alongside the existing tool contracts. |
+| `pyproject.toml` | Declared the already pinned LangSmith library used to disable external tracing. |
+| `tests/test_graph.py` | Covered route order, actual tool results, isolation, clarification, deadlines, validation and termination. |
+| `README.md` | Added runnable cost and clarification examples and explained the scope. |
+| `PROJECT_STATUS.md` | Recorded results, limitations and the next approval point. |
+
+The graph gives the planner a copy of the run state. A validated decision selects one tool or a control action. Decisions and tool calls each spend one step. Tool results become available only after the deadline check succeeds. A waiting run retains its clarification question, ID and budget. Empty searches and unfinished plans stop as `insufficient`. Invalid decisions, exhausted budgets and tool errors stop as `failed` without automatic retries.
+
+The demo accepts the documented Equipment A question for 0 to 744 hours in March 2026. It looks up the specification revision, uses the matching document ID to read the power rating, replays the tariff and calculates energy and metered cost. The fixed monthly fee is excluded. The current output is the calculation record in text form. Citation verification remains scheduled for Task 09.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_graph.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- Baseline 294 tests passed. All 33 graph tests and all 327 tests in the guarded full suite passed. The guard observed zero attempts to access the private benchmark or connect to the network.
+- Inspected the actual node sequence. Six decisions, five tool calls and a finish transition produced 20 kWh and 3 USD for eight hours. Both README examples passed. Clarification added one decision while preserving the run ID and remaining budget.
+- Independently checked 20 durations against decimal arithmetic and seven invalid inputs for clarification without tool calls. Changing the source ID, power and price changed the lookup and calculation as expected. A missing rate stopped with energy recorded and no fabricated cost.
+- Four concurrent runs on one compiled graph retained independent histories and evidence. A late result was discarded. Step, attempt and no-progress limits stopped further execution.
+- All six runtime dependency ranges accept the pinned versions. LangSmith 0.18.2 was already installed. No installation, model call, live search, persistent checkpoint, recovery test or held-out evaluation was performed.
 
 ## Task 07 record
 
@@ -242,7 +273,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01, 02, 02A, 03, 04, 05, 06 and 07 are implemented. Tasks 08 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01, 02, 02A and 03 through 08 are implemented. Task 08A and subsequent tasks are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

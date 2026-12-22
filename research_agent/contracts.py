@@ -1,4 +1,4 @@
-"""Validate proposed tool actions before any tool is allowed to run."""
+"""Validate proposed graph decisions before any tool is allowed to run."""
 
 from collections.abc import Mapping, Set
 from functools import cache
@@ -17,6 +17,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from .state import Action, ClarifyAction, FinishAction, ToolAction
 
 type DocumentAccess = Mapping[str, Set[str]]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
@@ -156,3 +158,28 @@ def validate_tool_action(
         ):
             raise InvalidToolCall("Document or section is not approved.")
     return request
+
+
+def validate_action(action: object, *, documents: DocumentAccess | None = None) -> Action:
+    """Admit exactly one decision and retain only normalized, JSON-compatible fields."""
+    if isinstance(action, dict):
+        if action == {"kind": "finish"}:
+            return FinishAction(kind="finish")
+        if action.get("kind") == "clarify":
+            question = action.get("question")
+            if (
+                set(action) != {"kind", "question"}
+                or not isinstance(question, str)
+                or len(question) > 500
+                or not question.isprintable()
+                or not question.strip()
+            ):
+                raise InvalidToolCall("Invalid clarification request.")
+            return ClarifyAction(kind="clarify", question=question.strip())
+
+    request = validate_tool_action(action, documents=documents)
+    return ToolAction(
+        kind="tool",
+        tool=request.tool,
+        arguments=request.arguments.model_dump(mode="json", exclude_none=True),
+    )

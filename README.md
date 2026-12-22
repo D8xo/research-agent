@@ -8,7 +8,9 @@ four tools and tracks step, retry and time limits. All four tools work offline.
 `web_search` replays fictional recorded responses, `vector_search` finds
 relevant local sections, `get_document` retrieves approved documents or
 sections by ID and `calculate` performs arithmetic and unit conversions.
-Live web access, graph routing, persistence and the CLI are future work.
+An in-memory LangGraph workflow routes between them for a workshop cost demo.
+Live web access, model integration, citation verification, persistence and
+the CLI are future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
@@ -42,8 +44,8 @@ versions need a separate set of wheel hashes.
 These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
-web replay, local search, exact retrieval, calculations and benchmark
-isolation with synthetic data. No real final cases are needed.
+web replay, local search, exact retrieval, calculations, graph routing and
+benchmark isolation with synthetic data. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
 use the following command.
@@ -69,6 +71,63 @@ starts in the `running` state with no pending action and no answer.
 type checkers. The application validates tool requests separately at runtime.
 The state uses JSON-compatible values so future checkpoints can store it.
 Creating a fresh state does not resume an earlier run.
+
+## Run the offline graph
+
+The built-in planner accepts the question format below. Replace `8` with
+the number of standard production hours in March 2026, from 0 to 744.
+Fractional hours work too. This example uses the fictional workshop data
+and excludes the fixed monthly fee.
+
+```python
+from research_agent import create_initial_state
+from research_agent.graph import OfflineGraph
+
+agent = OfflineGraph()
+question = "How much does it cost to run Equipment A for 8 hours in March 2026?"
+result = agent.invoke(create_initial_state(question))
+print(result["status"], result["step_count"], len(result["tool_history"]))
+print(result["final_answer"])
+```
+
+Expected output
+
+```text
+completed 11 5
+(2.5 kW) * (8 h) = 20 kWh
+(20 kWh) * (0.15 USD/kWh) = 3 USD
+```
+
+Six decisions and five tool calls consume eleven steps. Vector search finds
+the specification revision. Its document ID selects the exact power section.
+Web replay supplies the tariff. The calculator multiplies power by hours,
+then multiplies that energy by the recorded rate. The formulas show the
+calculation. The run also retains the source passages in `evidence`.
+Citation checking is still pending.
+
+For an incomplete or unsupported question, the graph returns `waiting`
+with a clarification question. Supply a complete revised question to
+continue the same run, keeping its ID and remaining budget.
+
+```python
+waiting = agent.invoke(create_initial_state("How much will it cost?"))
+print(waiting["next_action"]["question"])
+continued = agent.clarify(waiting, question)
+assert continued["run_id"] == waiting["run_id"]
+assert continued["status"] == "completed"
+```
+
+The graph stops on an empty result or an unfinished plan with
+`insufficient`. Invalid decisions, tool failures and exhausted limits
+produce `failed` and a record in `errors`. There are no automatic retries.
+Calling `invoke` on any stopped or waiting state leaves it unchanged.
+
+The application can supply a different `research_agent.offline.Planner`
+with task descriptions and a function that receives a copy of the state.
+Each decision must request one allowed tool, ask for clarification or
+finish. The graph validates the decision before routing it. Reuse the
+compiled graph across runs and call `create_initial_state` for each new
+question. External tracing is disabled during offline execution.
 
 ## Tool requests and limits
 
@@ -297,8 +356,9 @@ only after the context exits successfully. `LimitReached` rejects exhausted
 budgets and late returns. The context manager cannot interrupt a blocking
 handler. Each future external client must enforce its own timeout.
 
-The counters live in the run state and survive JSON serialization. Graph
-execution and persistent restart behavior are still pending.
+The counters live in the run state and survive JSON serialization. The
+offline graph uses them for decisions and tool calls. Durable checkpoints
+and restart after a process interruption are still pending.
 
 ## Benchmark boundaries
 
