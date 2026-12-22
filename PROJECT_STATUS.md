@@ -2,12 +2,46 @@
 
 ## Current checkpoint
 
-- **Task 02** implemented and verified on 2026-12-22. Owner review is pending.
-- **Authorization** covered the environment and dependency setup only. The owner reported completion of the previous handoff and requested continuation.
-- **Workflow** The owner clarified that "next" authorizes the next roadmap entry only. Stop after each task for review.
-- **Stopping point** is the verified local environment. No benchmark material or research workflows have been created.
-- **Next proposed task** is 02A, protecting the final benchmark before development. It has not started.
-- **Blockers** none for Task 02.
+- **Task 02A** completed and verified on 2026-12-22. Owner review is pending.
+- **Stopping point** is the frozen v1 benchmark. The independent curator prepared 60 offline workflows before any research run or tuning. No agent performance results exist yet.
+- **Next proposed task** is 03, tool contracts and execution limits. Wait for the owner's approval. The owner uses "next" for one roadmap entry at a time.
+- **Blockers** none for Task 02A. Preserve the private archive and Windows profile. Do not open the private cases during development.
+
+## Task 02A record
+
+An isolated curator prepared ten cases per category with fictional dated source snapshots, reference answers, tolerances and scheduled recovery faults. The curator reviewed source support, recalculated numerical targets, checked planned fault timing and found no suspected within-set duplicates. The development session received aggregate results and integrity digests only. Keep the curator's session history private because it may contain drafting inputs.
+
+| File | Work |
+|---|---|
+| `benchmarks/protocol.md` | Fixed the scoring, custody, replay and failure recovery rules before evaluating the agent. |
+| `benchmarks/manifest.json` | Recorded the version, category totals and digests of the exact private batch and protocol. |
+| `benchmarks/__init__.py` | Separated benchmark helpers from application imports. |
+| `benchmarks/development.py` | Restricted development input to approved IDs and rejected paths, links, duplicate fields, labels and other splits. |
+| `benchmarks/freeze.py` | Added private validation, a create-only manifest, private byte verification and a public check without access to the answer key. |
+| `benchmarks/Protect-Holdout.ps1` | Protected the batch under the owner's Windows profile and verified the recovered bytes. |
+| `tests/test_benchmark_boundary.py` | Added synthetic checks for eligibility, isolation, unexpected disclosure, tampering and overwrites. |
+| `README.md` | Documented the development boundary, public verification and separate curator procedures. |
+| `PROJECT_STATUS.md` | Recorded results, private custody and the next checkpoint. |
+
+### Verification
+
+Run the public checks from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.freeze check-public
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_benchmark_boundary.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- 37 benchmark tests and all 44 tests in the full suite passed. A separate guarded run after sealing recorded zero Python file-open or directory-list attempts against the real protected directory or public manifest during the suite.
+- Verified 60 cases, ten in each of the six categories. The public manifest matched the independent curator's batch digest and the scoring protocol digest recorded before sealing. The private verifier also passed.
+- The initial direct transfer stopped before any file write. An encrypted transfer of the same batch succeeded. The owner's Windows profile restored the protected bytes and verified their digest. The separate manifest copy matched. Temporary transfer material was removed.
+- A disposable sample demonstrated overwrite and mismatch rejection. The development sandbox profile could not open that protected sample. Programs running as the owner may access data protected by that profile.
+- **Local only** `.holdout/final-v1.dpapi` and `.holdout/manifest.json` stay together outside all development inputs. A separate private backup and continued access to the sealing Windows profile are important. Public files alone cannot restore the private cases.
+
+### Remaining verification
+
+No live websites, models, research workflows or performance benchmark were run. Before using new development data, have the curator check the proposed sources, templates and questions for overlap. Change any conflicting development cases. Verify the actual runner's isolation when it exists in Task 16. Leave the final set untouched during Task 19 and reserve scoring for Task 22.
 
 ## Task 02 record
 
@@ -69,7 +103,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 and 02 are implemented. All remaining rows are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01, 02 and 02A are implemented. Tasks 03 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

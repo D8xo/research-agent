@@ -1,0 +1,14 @@
+{
+  "counts": {
+    "calculation": 10,
+    "freshness": 10,
+    "insufficient": 10,
+    "recovery": 10,
+    "retrieval": 10,
+    "synthesis": 10
+  },
+  "private_sha256": "72ab25423c859121d245b42991d50b05b6b2ab012759ef144ecdc8afff351229",
+  "protocol_sha256": "3c21a4b03e6cf61d7c390a3c3a513b77742fc186c2cdbccaf2f5f14c94bcc1c2",
+  "total": 60,
+  "version": "v1"
+}
