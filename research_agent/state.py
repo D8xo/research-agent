@@ -58,6 +58,12 @@ class ResearchError(TypedDict):
     retryable: bool
 
 
+class RunBudget(TypedDict):
+    active_seconds: float
+    no_progress_steps: int
+    attempts_by_request: dict[str, int]
+
+
 class ResearchState(TypedDict):
     run_id: str
     question: str
@@ -69,6 +75,7 @@ class ResearchState(TypedDict):
     tool_history: list[ToolAttempt]
     errors: list[ResearchError]
     step_count: int
+    budget: RunBudget
     status: Literal["running", "waiting", "completed", "insufficient", "failed"]
     final_answer: str | None
 
@@ -86,6 +93,11 @@ def create_initial_state(question: str) -> ResearchState:
         "tool_history": [],
         "errors": [],
         "step_count": 0,
+        "budget": {
+            "active_seconds": 0.0,
+            "no_progress_steps": 0,
+            "attempts_by_request": {},
+        },
         "status": "running",
         "final_answer": None,
     }

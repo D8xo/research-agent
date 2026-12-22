@@ -3,10 +3,11 @@ A stateful AI research agent built with LangGraph that plans and executes multi-
 
 ## Current scope
 
-The Python package provides an isolated state for each research run. The
-development environment includes LangGraph, SQLite checkpoint support, Pydantic,
-scikit-learn, Pint and pytest. The agent graph, tools, persistent runs and CLI
-remain future work. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
+The Python package keeps each run's state separate, validates requests for
+four tools and tracks step, retry and time limits. The development environment
+includes LangGraph, SQLite checkpoint support, Pydantic, scikit-learn, Pint
+and pytest. The graph, tool handlers, persistent runs and CLI remain future
+work. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
 
@@ -38,8 +39,8 @@ versions need a separate set of wheel hashes.
 
 These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
-the cache disabled. It checks state, dependency compatibility and benchmark
-isolation with synthetic data. No real final cases are needed.
+the cache disabled. It checks state, dependencies, tool requests, run limits
+and benchmark isolation with synthetic data. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
 use the following command.
@@ -62,9 +63,73 @@ tasks, evidence, calculations, tool history and errors start empty. A new run
 starts in the `running` state with no pending action and no answer.
 
 `ResearchState` is a `TypedDict`. It describes the expected shape for Python
-type checkers. Runtime validation will happen at the application boundaries.
+type checkers. The application validates tool requests separately at runtime.
 The state uses JSON-compatible values so future checkpoints can store it.
 Creating a fresh state does not resume an earlier run.
+
+## Tool requests and limits
+
+Every proposed tool action has `kind="tool"`, a tool name and an arguments
+object. `research_agent.contracts.validate_tool_action` returns an immutable
+Pydantic request or raises `InvalidToolCall`. Unknown tools, extra fields and
+incorrect types are rejected. Only the application selects the web provider,
+local index, document permissions and execution limits.
+
+| Tool | Accepted arguments |
+|---|---|
+| `web_search` | Printable `query` of 1 to 500 characters before trimming, plus optional integer `limit` from 1 to 5 (default 5). |
+| `vector_search` | The same arguments, scoped to the application's local index. |
+| `get_document` | Approved `document_id` and optional `section_id`. IDs are case-sensitive, start with a letter or digit and use up to 64 ASCII letters, digits, hyphens or underscores. |
+| `calculate` | A quantity in `input`, an `operation` and, where applicable, `other` and `target`. Each quantity has a finite numeric `value` and a `unit`. |
+
+A conversion is the default operation and requires a target unit. The other
+operations are `add`, `subtract`, `multiply` and `divide`. They require a second
+quantity and accept an optional target. Validation checks dimensions and
+rejects division by zero. Pint recognizes the supported unit syntax, including
+compound units such as `m/s`. The application defines `USD` so that `USD/kWh`
+can represent an electricity rate. No currency exchange is performed.
+
+This example only validates a request. It does not retrieve a document.
+
+```python
+from research_agent.contracts import validate_tool_action
+
+request = validate_tool_action(
+    {
+        "kind": "tool",
+        "tool": "get_document",
+        "arguments": {"document_id": "DOC-001", "section_id": "power"},
+    },
+    documents={"DOC-001": {"power"}},
+)
+print(request.tool, request.arguments.document_id)
+```
+
+The trusted `documents` mapping authorizes whole documents by ID and lists the
+section IDs available for individual lookup. Missing permissions deny access.
+
+### Step accounting
+
+Use `research_agent.limits.run_step(state, action, documents=...)` as a context
+manager for a sequential step. Omit the action for a planning step. It validates
+the action and reserves at most one tool attempt before entering the block.
+
+| Per-run limit | Behavior |
+|---|---|
+| 30 steps | Invalid requests consume a step and no tool attempt. |
+| 12 tool attempts | Failed attempts count. Non-tool steps can still run within other limits. |
+| 2 retries | Each normalized request can be admitted three times total, including the first call. |
+| 3 consecutive steps without progress | Only a successful step marked with `step.made_progress = True` resets the count. |
+| 120 active seconds | Time inside steps is charged, including validation and failures. Pause outside steps for clarification. |
+| 15 seconds per web search | The shorter of this timeout and the remaining run time applies. |
+
+The caller passes `step.timeout_seconds` to the handler and accepts the result
+only after the context exits successfully. `LimitReached` rejects exhausted
+budgets and late returns. The context manager cannot interrupt a blocking
+handler. Each future external client must enforce its own timeout.
+
+The counters live in the run state and survive JSON serialization. The graph,
+tool handlers and persistent restart behavior are still pending.
 
 ## Benchmark boundaries
 

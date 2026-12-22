@@ -2,10 +2,41 @@
 
 ## Current checkpoint
 
-- **Task 02A** completed and verified on 2026-12-22. Owner review is pending.
-- **Stopping point** is the frozen v1 benchmark. The independent curator prepared 60 offline workflows before any research run or tuning. No agent performance results exist yet.
-- **Next proposed task** is 03, tool contracts and execution limits. Wait for the owner's approval. The owner uses "next" for one roadmap entry at a time.
-- **Blockers** none for Task 02A. Preserve the private archive and Windows profile. Do not open the private cases during development.
+- **Task 03** implemented and tested on 2026-12-22. Owner review is pending.
+- **Stopping point** is validated tool requests and per-run limits. No tool handler or graph node was implemented.
+- **Next proposed task** is 04, the sample document collection, approved registry and exact document or section retrieval. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 03. Keep the final benchmark closed during development.
+
+## Task 03 record
+
+| File | Work |
+|---|---|
+| `research_agent/contracts.py` | Added strict Pydantic requests for the four approved tools and validation of permissions, dimensions and inputs. |
+| `research_agent/limits.py` | Added a context manager that admits one sequential step, reserves attempts and checks deadlines. |
+| `research_agent/state.py` | Added independent, JSON-compatible counters for active time, stalled steps and attempts per request. |
+| `tests/test_contracts.py` | Covered valid inputs, rejected tool names, unexpected fields, invalid types, document permissions and quantity checks. |
+| `tests/test_limits.py` | Covered exact limits, failed calls, elapsed time, clarification pauses, serialization and isolation with a controlled clock. |
+| `README.md` | Documented the request format, application-owned permissions and step accounting. |
+| `PROJECT_STATUS.md` | Recorded the verification results, decisions and remaining integration work. |
+
+Only the application selects the provider, local index and approved document IDs. Both searches accept up to five results and a printable query of up to 500 characters before trimming. Document access defaults to denied. Calculator requests use structured quantities and a fixed set of operations. Pint checks dimensions with USD defined for the planned energy cost example.
+
+The initial limits are 30 steps, 12 tool attempts, two retries per normalized request, three consecutive steps without progress, 120 active seconds and 15 seconds per web search. Invalid proposals consume a step. Failed calls also consume attempts. The retry counter counts every admission of identical normalized arguments, including successes. Only application-confirmed progress resets the stall count. Waiting outside a step costs no active time.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_contracts.py tests/test_limits.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+python.exe -E -S -B -m unittest discover -s tests -p test_state.py -v
+```
+
+- Baseline passed 44 tests. After implementation all 84 focused cases and all 128 tests in the full suite passed. All five standard-library state tests also passed independently.
+- The guarded suite recorded zero Python open/list attempts on the private benchmark or its public manifest and zero observed DNS or network connection attempts.
+- Confirmed the documented document request and a populated budget round trip through the typed state. Additional checks caught raw query padding and malformed section permissions. Both now fail validation.
+- The guard supplies a timeout and rejects late results when the step exits. It cannot interrupt a blocked operation. Future external handlers must pass the remaining timeout to their clients. Real tool execution, graph routing, retry scheduling and durable restart behavior remain untested.
 
 ## Task 02A record
 
@@ -103,7 +134,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01, 02 and 02A are implemented. Tasks 03 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01, 02, 02A and 03 are implemented. Tasks 04 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
