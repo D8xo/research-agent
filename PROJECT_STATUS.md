@@ -2,11 +2,41 @@
 
 ## Current checkpoint
 
-- **Task 01** implemented and tested on 2026-12-22. Owner review is pending.
-- **Authorization** covers Task 01 only. The owner confirmed the workspace was ready and approved the overall architecture and roadmap.
-- **Stopping point** is the tested Python state foundation. No later task has started.
-- **Next proposed task** is 02, Python environment and dependencies. Wait for explicit authorization by number. Owner acceptance of Task 01 is unconfirmed.
-- **Blockers** none for Task 01.
+- **Task 02** implemented and verified on 2026-12-22. Owner review is pending.
+- **Authorization** covered the environment and dependency setup only. The owner reported completion of the previous handoff and requested continuation.
+- **Workflow** The owner clarified that "next" authorizes the next roadmap entry only. Stop after each task for review.
+- **Stopping point** is the verified local environment. No benchmark material or research workflows have been created.
+- **Next proposed task** is 02A, protecting the final benchmark before development. It has not started.
+- **Blockers** none for Task 02.
+
+## Task 02 record
+
+Created a workspace-local `.venv` with CPython 3.12.10 for Windows x64 and system packages disabled. Downloaded binary wheels from PyPI to `.venv/wheels`, then installed from that directory with index access disabled and wheel hashes required. The environment and its wheel cache stay local. No global installation or editor configuration was needed.
+
+| File | Work |
+|---|---|
+| `pyproject.toml` | Declared runtime dependencies and a pytest development extra. Limited test discovery to `tests` and disabled automatic third-party plugins and the pytest cache. |
+| `requirements-dev.txt` | Pinned the complete set of 57 runtime and test wheels with SHA-256 hashes for this platform. |
+| `tests/test_environment.py` | Added dependency import checks and a Pydantic JSON round trip using the existing typed run state. |
+| `README.md` | Documented clean setup, VS Code interpreter selection and PowerShell verification. |
+| `PROJECT_STATUS.md` | Recorded setup decisions, results and the next stopping point. |
+
+Tested direct packages were LangGraph 1.3.5, langgraph-checkpoint-sqlite 3.2.0, Pydantic 2.14.4, scikit-learn 1.10.0, Pint 0.26.2 and pytest 9.2.0. All installed versions matched the 57 pins. The six direct pins satisfy the declared ranges. The only additional distribution was the environment's bundled pip 25.0.1.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -B -m pytest --collect-only -q
+.\.venv\Scripts\python.exe -B -m pytest -q
+python.exe -E -S -B -m unittest discover -s tests -p test_state.py -v
+```
+
+- Dependency check passed. Pytest collected seven tests and all seven passed. The five original state tests also passed independently with site packages disabled.
+- An extra offline test run initially blocked the standard library's Windows version lookup during the Pint import. After allowing that local `ver` query, all seven tests passed with Python connection and DNS audit events blocked. The temporary check did not change the application.
+- Verification covers imports, dependency consistency and state compatibility. No graph, checkpoint database, external model, live search or benchmark was run. Other platforms and Python versions remain unverified.
 
 ## Task 01 record
 
@@ -39,7 +69,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Only Task 01 has been implemented. Each remaining row requires its own authorization. Lettered tasks preserve the original numbering. The verification column describes future work except for Task 01.
+Tasks 01 and 02 are implemented. All remaining rows are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
