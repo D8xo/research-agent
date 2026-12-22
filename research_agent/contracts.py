@@ -30,7 +30,7 @@ UnitName = Annotated[
 
 
 class InvalidToolCall(ValueError):
-    """A request was rejected before dispatch."""
+    """A tool request is invalid or cannot be evaluated safely."""
 
 
 class _Contract(BaseModel):
@@ -67,7 +67,8 @@ class QuantityArgs(_Contract):
 
 
 @cache
-def _units() -> UnitRegistry:
+def unit_registry() -> UnitRegistry:
+    """Share the same unit definitions for validation and calculation."""
     registry = UnitRegistry()
     registry.define("USD = [currency]")
     return registry
@@ -91,7 +92,7 @@ class CalculationArgs(_Contract):
 
         # Check dimensions only. The numerical calculation belongs to the tool.
         try:
-            unit = _units().Unit
+            unit = unit_registry().Unit
             result = unit(self.input.unit).dimensionality
             if self.other is not None:
                 right = unit(self.other.unit).dimensionality

@@ -4,10 +4,11 @@ A stateful AI research agent built with LangGraph that plans and executes multi-
 ## Current scope
 
 The Python package keeps each run's state separate, validates requests for
-four tools and tracks step, retry and time limits. Two tools work offline.
-`vector_search` finds relevant local sections and `get_document` retrieves
-approved documents or sections by ID. Calculations, web search, graph routing,
-persistence and the CLI are future work.
+four tools and tracks step, retry and time limits. Three tools work offline.
+`vector_search` finds relevant local sections, `get_document` retrieves
+approved documents or sections by ID and `calculate` performs arithmetic
+and unit conversions. Web search, graph routing, persistence and the CLI
+are future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
@@ -41,8 +42,8 @@ versions need a separate set of wheel hashes.
 These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
-local search, exact retrieval and benchmark isolation with synthetic data.
-No real final cases are needed.
+local search, exact retrieval, calculations and benchmark isolation with
+synthetic data. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
 use the following command.
@@ -183,6 +184,49 @@ A query without matching terms returns an empty list.
 The score measures word overlap. A title match alone can surface a passage,
 and an archived document may outrank a newer one. Check the text and date
 before citing a result. A synonym with no shared terms can be missed.
+
+### Calculate with units
+
+For example, suppose Equipment A runs for 30 standard eight-hour shifts.
+The workshop's 2.5 kW rating gives 20 kWh per shift and 600 kWh in total.
+Apply the metered rate to estimate the additional cost, excluding the
+separate fixed account fee.
+
+```python
+from research_agent import create_initial_state
+from research_agent.calculator import calculate
+from research_agent.limits import run_step
+
+state = create_initial_state("What is the metered cost of 600 kWh?")
+action = {
+    "kind": "tool",
+    "tool": "calculate",
+    "arguments": {
+        "operation": "multiply",
+        "input": {"value": 600, "unit": "kWh"},
+        "other": {"value": 0.15, "unit": "USD/kWh"},
+        "target": "USD",
+    },
+}
+
+with run_step(state, action) as step:
+    record = calculate(step.request)
+    step.made_progress = True
+
+state["calculations"].append(record)
+print(record["formula"])  # (600 kWh) * (0.15 USD/kWh) = 90 USD
+```
+
+Each record includes the original quantities, a generated formula and a
+`result` that can serve as the next calculation's `input`. The formula is
+for display. The tool accepts only structured requests.
+
+Use `1` for a unitless number and `%` for a percentage. Without a target,
+sums and differences normally keep the first unit, and products and ratios
+use reduced units. Temperature differences default to kelvin (`K`).
+Specify a target such as `kWh` when the output unit matters. An unsupported
+result unit or non-finite value raises `InvalidToolCall`. Calculations use
+floating-point numbers, so round only for presentation.
 
 ### Step accounting
 

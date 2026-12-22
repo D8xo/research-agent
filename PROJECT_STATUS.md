@@ -2,10 +2,36 @@
 
 ## Current checkpoint
 
-- **Task 05** implemented and verified on 2026-12-22. Owner review is pending.
-- **Stopping point** is in-memory TF-IDF search over the approved local registry. Search and exact retrieval share citation IDs and passage text.
-- **Next proposed task** is 06, numerical calculations with units. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 05. Keep the frozen benchmark closed during development.
+- **Task 06** implemented and verified on 2026-12-22. Owner review is pending.
+- **Stopping point** is the offline calculator. A validated step returns the original quantities, a generated formula and a reusable result. Recorded web search has not started.
+- **Next proposed task** is 07, replaying recorded web search responses offline. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 06. Keep the frozen benchmark closed during development.
+
+## Task 06 record
+
+| File | Work |
+|---|---|
+| `research_agent/calculator.py` | Added conversions, addition, subtraction, multiplication and division with units. |
+| `research_agent/contracts.py` | Shared the cached Pint unit registry between request validation and execution. |
+| `tests/test_calculator.py` | Checked conversions, arithmetic, result reuse, invalid inputs, failed attempts and independent records. |
+| `README.md` | Added a budgeted workshop cost example and explained result units and precision. |
+| `PROJECT_STATUS.md` | Recorded verification and the next checkpoint. |
+
+The calculator accepts structured operations and generates the formula for display. Callers save the record only after the step succeeds. Explicit targets control the output unit. Without a target, the tool reduces products and ratios and checks that the unit can be read back safely. Temperature differences default to kelvin to avoid applying an absolute temperature offset. The tool uses floating-point arithmetic and rejects non-finite results. Display rounding belongs to the caller.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_calculator.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The baseline passed 190 tests. All 44 calculator tests and all 234 tests in the guarded full suite passed. The guard observed zero attempts to access private benchmark files or directories, resolve network names or open network connections.
+- Verified the workshop calculation in three budgeted steps. A 2.5 kW machine running for 8 hours uses 20 kWh per shift. Assuming 30 shifts, 600 kWh at 0.15 USD/kWh costs 90 USD before fixed fees. The run state survived a JSON round trip. The README example printed `(600 kWh) * (0.15 USD/kWh) = 90 USD`.
+- Verified that incompatible dimensions, division by zero and overflow fail safely. A conversion that overflowed after admission consumed one attempt and saved no result. Added regression checks for units such as `ohm` whose abbreviated symbols fall outside the request syntax.
+- Used only offline development examples and synthetic data. No external service, model or held-out evaluation was used.
 
 ## Task 05 record
 
@@ -186,7 +212,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01, 02, 02A, 03, 04 and 05 are implemented. Tasks 06 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01, 02, 02A, 03, 04, 05 and 06 are implemented. Tasks 07 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
