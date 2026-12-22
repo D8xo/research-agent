@@ -15,6 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=9,<10"]
+local-check = ["zstandard>=0.26,<1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

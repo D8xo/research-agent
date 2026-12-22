@@ -9,8 +9,9 @@ four tools and tracks step, retry and time limits. All four tools work offline.
 relevant local sections, `get_document` retrieves approved documents or
 sections by ID and `calculate` performs arithmetic and unit conversions.
 An in-memory LangGraph workflow routes between them for a workshop cost demo.
-Live web access, model integration, citation verification, persistence and
-the CLI are future work.
+An optional local model check exercises one recorded web search through
+the same graph. Live web access, general model planning, citation verification,
+persistence and the research CLI are future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
@@ -44,8 +45,9 @@ versions need a separate set of wheel hashes.
 These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
-web replay, local search, exact retrieval, calculations, graph routing and
-benchmark isolation with synthetic data. No real final cases are needed.
+web replay, local search, exact retrieval, calculations, graph routing,
+model reply validation and benchmark isolation with synthetic data.
+The tests substitute model responses. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
 use the following command.
@@ -128,6 +130,48 @@ Each decision must request one allowed tool, ask for clarification or
 finish. The graph validates the decision before routing it. Reuse the
 compiled graph across runs and call `create_initial_state` for each new
 question. External tracing is disabled during offline execution.
+
+## Optional local model compatibility check
+
+The default workshop agent stays deterministic. This separate Windows x64
+check runs [Qwen2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b) on the
+CPU using [llama.cpp](https://anaconda.org/conda-forge/llama.cpp) build 6191.
+It uses fictional workshop data and needs no API key or running server.
+
+**One-time setup** uses the pinned Python environment above. Skip this
+step if the local assets are already present.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m research_agent.model_setup
+```
+
+Setup downloads about 510 MB from the Ollama registry and conda-forge.
+The weights, licenses, cached archives and extracted runtime use about
+723 MB in `.venv\local-llm`. Keep that folder local. The setup checks file
+sizes and SHA-256 digests and refuses to replace modified files. Recreating
+the virtual environment also requires restoring the model assets.
+
+**Run the real check offline** from the workspace root.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m research_agent.model_check
+```
+
+The command verifies the local model and runtime before it starts.
+A passing run prints `PASS | web:tariff-2026 | 0.15 USD/kWh`. It reports
+active graph time separately from startup and file verification.
+
+The model chooses from three recorded queries or a finish action using a
+restricted JSON format. The graph validates the proposed search and sends
+the recorded passage back to the model. The second reply must finish and
+report the price per kWh from that passage. The rate stays separate from
+the graph action. Invalid output, another search, a wrong rate or a timeout
+fails the check. Each call is limited to 60 generated tokens and 50 seconds,
+with no automatic retries.
+
+This checks two structured decisions around one tool call. It does not
+establish reliability on open-ended questions or verify citations. The
+regular test suite needs neither the model files nor a network connection.
 
 ## Tool requests and limits
 

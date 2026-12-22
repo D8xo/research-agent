@@ -2,10 +2,42 @@
 
 ## Current checkpoint
 
-- **Task 08** implemented and verified on 2026-12-22. Owner review is pending.
-- **Stopping point** is the deterministic in-memory graph. The workshop example uses all four tools, returns the calculator formulas and can pause for clarification. No model integration has started.
-- **Next proposed task** is 08A, a separate compatibility check with one approved model. Wait for the owner to authorize it and specify the model and cost limit before any live call.
-- **Blockers** none for Task 08. Keep the frozen benchmark closed during development.
+- **Task 08A** implemented and verified on 2026-12-22. Owner review is pending.
+- **Stopping point** is a successful local model round trip through the existing graph. The deterministic planner remains the default. General model integration remains scheduled for Task 20.
+- **Next proposed task** is 09, collecting evidence and verifying citations. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 08A. Keep the frozen benchmark closed during development.
+
+## Task 08A record
+
+The owner authorized local inference with no API charges and delegated model selection. I chose Qwen2.5 0.5B Instruct Q4_K_M for this laptop's CPU and available memory. The check uses llama.cpp 6191 with external access disabled. It starts no server and passes no provider credentials. Model weights, archives, licenses and the Windows runtime stay in `.venv\local-llm`. The local files use about 723 MB.
+
+| File | Work |
+|---|---|
+| `research_agent/model_setup.py` | Added explicit Windows setup with fixed sources and SHA-256 checks for the model and CPU runtime. |
+| `research_agent/model_check.py` | Ran a bounded, two-decision planner through the existing validator, graph and web replay tool. |
+| `tests/test_model_check.py` | Tested the real graph with synthetic replies, malformed output, incorrect rates, isolation, timeouts and accidental extra searches. |
+| `tests/test_model_setup.py` | Checked download and extraction rules with synthetic files, including tampering and reuse. |
+| `pyproject.toml` | Declared the optional extraction dependency. The existing Windows environment already included the pinned zstandard 0.26.0. |
+| `README.md` | Documented setup, the separate real-model command and what a pass establishes. |
+| `PROJECT_STATUS.md` | Recorded the results and next approval point. |
+
+The constrained JSON format offers a recorded search or finish on both turns. The first action must request the fictional workshop tariff. The graph sends the returned passage back to the model. The second action must finish, and the separately extracted price must match the passage. Only validated actions enter the graph. The check allows at most two generations of 60 tokens each, with a 50-second timeout per call. The graph's 120-second limit is unchanged.
+
+### Verification
+
+Run from the workspace root in PowerShell. The model is already prepared in this workspace. The README includes the separate download command for fresh environments.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m research_agent.model_check
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_model_check.py tests/test_model_setup.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The baseline passed 327 tests. All 40 focused tests and all 367 tests in the guarded full suite passed. The suite used synthetic replies and no model credentials. It recorded zero attempts to open the real model assets, access the protected benchmark or connect to the network.
+- Three real local graph runs returned 0.15 USD/kWh from `web:tariff-2026` in three steps with two model calls and one successful recorded search each. Active graph times were 28.31, 24.09 and 22.51 seconds. These exclude startup and asset verification. API charges were USD 0.
+- Checked installation hashes and repeated setup with network access blocked. Verified both download sources using the license and smallest runtime archive. The normal planner still produced the eight-hour workshop result without loading a model.
+- An initial long prompt timed out at 60 seconds before graph integration. A shorter prompt worked, but an early follow-up requested another search. The final prompt makes the finish condition explicit. A separate model check with an altered passage extracted 0.28 USD/kWh. A Windows process guard initially stopped a launch before inference. Passing the verified executable explicitly resolved it.
+- This demonstrates one constrained local interaction. It does not validate general planning, live web access, citation support, recovery or held-out performance. Preserve the prompt sensitivity and latency findings when designing Task 20.
 
 ## Task 08 record
 
@@ -273,7 +305,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01, 02, 02A and 03 through 08 are implemented. Task 08A and subsequent tasks are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01, 02, 02A, 03 through 08 and 08A are implemented. Tasks 09 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
