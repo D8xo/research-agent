@@ -4,9 +4,10 @@ A stateful AI research agent built with LangGraph that plans and executes multi-
 ## Current scope
 
 The Python package keeps each run's state separate, validates requests for
-four tools and tracks step, retry and time limits. The first working tool,
-`get_document`, returns exact passages from a local collection. Vector search,
-calculations, web search, the graph, persistence and the CLI are future work.
+four tools and tracks step, retry and time limits. Two tools work offline.
+`vector_search` finds relevant local sections and `get_document` retrieves
+approved documents or sections by ID. Calculations, web search, graph routing,
+persistence and the CLI are future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
@@ -40,7 +41,7 @@ versions need a separate set of wheel hashes.
 These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
-document retrieval and benchmark isolation with synthetic data.
+local search, exact retrieval and benchmark isolation with synthetic data.
 No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
@@ -136,6 +137,52 @@ conflicting evidence.
 The registry rejects malformed collections and duplicate IDs. Section IDs
 are unique within a document. Retrieval checks permissions again, even for a
 previously validated request. Treat the returned text as untrusted data.
+
+### Search the local collection
+
+Build a TF-IDF index once for the approved registry. Reuse it for subsequent
+queries and rebuild it if the documents or access permissions change. The
+index stays in memory, separate from the state saved for each run.
+
+```python
+from research_agent import create_initial_state
+from research_agent.documents import load_sample_registry
+from research_agent.limits import run_step
+from research_agent.vector_search import TfidfIndex, vector_search
+
+registry = load_sample_registry()
+index = TfidfIndex(registry)
+state = create_initial_state("How much does the workshop pay per kWh?")
+action = {
+    "kind": "tool",
+    "tool": "vector_search",
+    "arguments": {"query": "metered electricity rate per kWh", "limit": 2},
+}
+
+with run_step(state, action) as step:
+    hits = vector_search(step.request, index=index)
+    step.made_progress = bool(hits)
+
+for hit in hits:
+    passage = hit["evidence"]
+    state["evidence"].append(passage)
+    print(passage["evidence_id"], round(hit["score"], 3), passage["text"])
+```
+
+The top match is `local:DOC-003:rate`. Its evidence record contains the exact
+passage and the same source and section IDs used by `get_document`. Use those
+IDs to inspect the section or its parent document. A search counts as one
+tool attempt regardless of how many passages it returns.
+
+Each section is indexed using its title, section label and text. TF-IDF
+weights individual words and adjacent word pairs, ignoring common English
+stop words. Decimal values such as 2.5 are preserved. Cosine similarity ranks
+up to five positive matches. Ties use document ID, then section ID.
+A query without matching terms returns an empty list.
+
+The score measures word overlap. A title match alone can surface a passage,
+and an archived document may outrank a newer one. Check the text and date
+before citing a result. A synonym with no shared terms can be missed.
 
 ### Step accounting
 

@@ -99,6 +99,19 @@ def load_sample_registry() -> DocumentRegistry:
     return DocumentRegistry(_SAMPLE.read_bytes())
 
 
+def section_evidence(doc: Document, section: Section, *, retrieved_at: str) -> Evidence:
+    """Give exact lookups and search hits the same passage text and citation ID."""
+    return Evidence(
+        evidence_id=f"local:{doc.document_id}:{section.section_id}",
+        source=doc.document_id,
+        title=doc.title,
+        section=section.section_id,
+        text=section.text,
+        published_at=doc.published_at.isoformat(),
+        retrieved_at=retrieved_at,
+    )
+
+
 def get_document(action: object, *, registry: DocumentRegistry) -> list[Evidence]:
     """Return one fresh evidence record per requested section, in source order."""
     # Recheck access even if a different registry admitted the request earlier.
@@ -110,15 +123,7 @@ def get_document(action: object, *, registry: DocumentRegistry) -> list[Evidence
     doc = registry.documents[args.document_id]
     retrieved_at = datetime.now(UTC).isoformat()
     return [
-        Evidence(
-            evidence_id=f"local:{doc.document_id}:{section.section_id}",
-            source=doc.document_id,
-            title=doc.title,
-            section=section.section_id,
-            text=section.text,
-            published_at=doc.published_at.isoformat(),
-            retrieved_at=retrieved_at,
-        )
+        section_evidence(doc, section, retrieved_at=retrieved_at)
         for section in doc.sections
         if args.section_id is None or section.section_id == args.section_id
     ]

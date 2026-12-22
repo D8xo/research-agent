@@ -2,10 +2,36 @@
 
 ## Current checkpoint
 
-- **Task 04** implemented and verified on 2026-12-22. Owner review is pending.
-- **Stopping point** is exact lookup of whole documents and individual sections from an approved sample registry. No index has been built.
-- **Next proposed task** is 05, TF-IDF indexing and vector search over the approved passages. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 04. Keep the frozen benchmark closed during development.
+- **Task 05** implemented and verified on 2026-12-22. Owner review is pending.
+- **Stopping point** is in-memory TF-IDF search over the approved local registry. Search and exact retrieval share citation IDs and passage text.
+- **Next proposed task** is 06, numerical calculations with units. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 05. Keep the frozen benchmark closed during development.
+
+## Task 05 record
+
+| File | Work |
+|---|---|
+| `research_agent/vector_search.py` | Built an in-memory section index and bounded cosine ranking for validated search requests. |
+| `research_agent/documents.py` | Shared evidence construction between exact retrieval and search. |
+| `tests/test_vector_search.py` | Checked scoring, ranking, ties, provenance, empty results, request validation, index reuse and isolation. |
+| `README.md` | Added a working search example and documented ranking and its limitations. |
+| `PROJECT_STATUS.md` | Recorded the checks and next checkpoint. |
+
+Each index belongs to one approved registry snapshot. Rebuild it after changes to access or content. Search uses the title, section label and text, preserving decimal measurements and weighting single words and adjacent word pairs. It returns up to five positive matches, with ties ordered by document and section ID. Scores stay separate from the original evidence. They measure lexical similarity and cannot establish factual support or freshness.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_vector_search.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The baseline passed 162 tests. All 28 new search tests and all 190 tests in the full suite passed. The guarded run observed zero private benchmark file or directory access attempts and zero DNS or network connection attempts.
+- Checked cosine similarity against a hand calculation. Confirmed deterministic ties, no matches for unrelated queries and independent indexes for different registries with the same IDs. Repeated searches required no refit or file read.
+- The README search returned `local:DOC-003:rate` first with a rounded score of 0.485. A second budgeted step used its IDs for exact retrieval and matched the text and metadata apart from the new retrieval timestamp. Searches for 2.5 kW and 3.0 kW ranked the current and archived sections first, respectively.
+- These checks use fictional demo and synthetic data. No final benchmark evaluation, model call, persistent index or semantic embedding comparison was performed. The embedding comparison remains scheduled for Task 16A.
 
 ## Task 04 record
 
@@ -160,7 +186,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01, 02, 02A, 03 and 04 are implemented. Tasks 05 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01, 02, 02A, 03, 04 and 05 are implemented. Tasks 06 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
