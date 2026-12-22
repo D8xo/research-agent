@@ -2,10 +2,40 @@
 
 ## Current checkpoint
 
-- **Task 06** implemented and verified on 2026-12-22. Owner review is pending.
-- **Stopping point** is the offline calculator. A validated step returns the original quantities, a generated formula and a reusable result. Recorded web search has not started.
-- **Next proposed task** is 07, replaying recorded web search responses offline. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 06. Keep the frozen benchmark closed during development.
+- **Task 07** implemented and verified on 2026-12-22. Owner review is pending.
+- **Stopping point** is offline web search replay. All four tools now work individually. Graph routing has not started.
+- **Next proposed task** is 08, routing a deterministic offline LangGraph workflow. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 07. Keep the frozen benchmark closed during development.
+
+## Task 07 record
+
+| File | Work |
+|---|---|
+| `research_agent/web_search.py` | Added validated, in-memory replay with stable evidence IDs, captured dates and deadline checks. |
+| `research_agent/sample_web_search.json` | Added three fictional workshop sources and four ordered responses, including empty and slow searches. |
+| `research_agent/_samples.py` | Shared nonblank text, duplicate JSON field detection and file checks between both sample loaders. |
+| `research_agent/documents.py` | Switched the local registry to the shared checks. |
+| `pyproject.toml` | Included the new recordings in the package data. |
+| `tests/test_web_search.py` | Tested replay, validation, source metadata, deadlines, isolation and step accounting. |
+| `README.md` | Documented the four queries, a runnable example and replay limitations. |
+| `PROJECT_STATUS.md` | Recorded verification and the next checkpoint. |
+
+Queries match exactly after trimming surrounding spaces. An explicit empty response returns an empty list. A missing recording raises `MissingRecording` so a gap in the sample data cannot be mistaken for an unsuccessful search. A recorded delay that reaches or exceeds the step timeout raises `TimeoutError` without sleeping or publishing evidence. The run budget measures actual time spent. Each replay preserves the original source URL, publication date if known and UTC capture time. It cannot establish live freshness.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_web_search.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The baseline passed 234 tests. All 60 web replay tests and all 294 tests in the guarded full suite passed. The guard observed zero private benchmark access attempts and zero DNS or network connection attempts.
+- Checked all four queries at five limits against the original JSON using two separately loaded providers. All 40 checks matched, including 20 with evidence, 10 empty responses and 10 timeouts. All three sources retained their citation fields. The README example returned both tariffs in one attempt. The 2026 rate and fee matched `DOC-003`.
+- Additional validation caught control characters in URLs and malformed timestamp separators. Both now have regression tests. A synthetic five-result response also passed every limit with a 500-character query.
+- Three timeouts separated by JSON round trips blocked the fourth step under the no-progress limit. A separate run still succeeded. This checked in-memory state and serialization only. Persistent recovery remains scheduled for Tasks 11 and 12.
+- Verified package-data declarations and sample loading from another directory inside the workspace. No distribution was built. No live provider, model or held-out evaluation was used.
 
 ## Task 06 record
 
@@ -212,7 +242,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01, 02, 02A, 03, 04, 05 and 06 are implemented. Tasks 07 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01, 02, 02A, 03, 04, 05, 06 and 07 are implemented. Tasks 08 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

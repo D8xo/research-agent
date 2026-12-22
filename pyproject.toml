@@ -20,4 +20,4 @@ testpaths = ["tests"]
 addopts = "--disable-plugin-autoload -p no:cacheprovider"
 
 [tool.setuptools.package-data]
-research_agent = ["sample_documents.json"]
+research_agent = ["sample_documents.json", "sample_web_search.json"]

@@ -1,0 +1,50 @@
+{
+  "sources": [
+    {
+      "source_id": "tariff-2026",
+      "url": "https://birch-quay.example/workshops/tariff-2026",
+      "title": "Birch Quay Electric | 2026 workshop tariff",
+      "text": "From 1 January through 31 December 2026 the workshop rate is 0.15 USD per kWh. The fixed account fee is 12 USD per month.",
+      "published_at": "2025-12-10",
+      "retrieved_at": "2026-03-05T09:00:00+00:00"
+    },
+    {
+      "source_id": "tariff-2025",
+      "url": "https://birch-quay.example/workshops/tariff-2025",
+      "title": "Birch Quay Electric | Archived 2025 workshop tariff",
+      "text": "The workshop rate of 0.13 USD per kWh applied from 1 January through 31 December 2025.",
+      "published_at": "2024-12-11",
+      "retrieved_at": "2026-03-05T09:00:00+00:00"
+    },
+    {
+      "source_id": "billing-faq",
+      "url": "https://birch-quay.example/workshops/billing",
+      "title": "Birch Quay Electric | Understanding your bill",
+      "text": "Workshop accounts have a fixed monthly fee and a separate charge for each metered kWh.",
+      "published_at": null,
+      "retrieved_at": "2026-03-05T09:00:00+00:00"
+    }
+  ],
+  "responses": [
+    {
+      "query": "Birch Quay workshop electricity rates",
+      "elapsed_seconds": 0.25,
+      "source_ids": ["tariff-2026", "tariff-2025", "billing-faq"]
+    },
+    {
+      "query": "Birch Quay workshop fixed fee",
+      "elapsed_seconds": 0.5,
+      "source_ids": ["billing-faq", "tariff-2026"]
+    },
+    {
+      "query": "Birch Quay workshop 2027 electricity rate",
+      "elapsed_seconds": 0.1,
+      "source_ids": []
+    },
+    {
+      "query": "Birch Quay workshop tariff archive",
+      "elapsed_seconds": 20.0,
+      "source_ids": ["tariff-2025"]
+    }
+  ]
+}

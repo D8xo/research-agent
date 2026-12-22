@@ -1,15 +1,13 @@
 """Exact lookup of approved local passages. Requests never supply a file path."""
 
-import json
-import stat
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from ._samples import Text, parse_sample, read_sample
 from .contracts import (
     DocumentAccess,
     GetDocument,
@@ -19,8 +17,6 @@ from .contracts import (
 )
 from .state import Evidence
 
-# Require nonblank text without stripping or normalizing the original passage.
-Text = Annotated[str, Field(pattern=r"\S")]
 _SAMPLE = Path(__file__).with_name("sample_documents.json")
 
 
@@ -41,23 +37,12 @@ class Document(BaseModel):
 _COLLECTION = TypeAdapter(tuple[Document, ...])
 
 
-def _unique_fields(pairs):
-    fields = {}
-    for key, value in pairs:
-        if key in fields:
-            raise ValueError("Duplicate JSON field.")
-        fields[key] = value
-    return fields
-
-
 class DocumentRegistry:
     """A validated snapshot of the documents approved by the application."""
 
     def __init__(self, data: bytes):
         try:
-            # Reject repeated JSON keys before the schema parser can overwrite them.
-            json.loads(data, object_pairs_hook=_unique_fields)
-            documents = _COLLECTION.validate_json(data, strict=True)
+            documents = parse_sample(data, _COLLECTION)
         except (ValueError, RecursionError):
             raise ValueError("Invalid document collection.") from None
 
@@ -89,14 +74,7 @@ class DocumentRegistry:
 
 def load_sample_registry() -> DocumentRegistry:
     """Load only the bundled fictional collection, independent of the current directory."""
-    info = _SAMPLE.lstat()
-    if (
-        not stat.S_ISREG(info.st_mode)
-        or info.st_nlink != 1
-        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    ):
-        raise ValueError("Expected an ordinary, unlinked sample collection.")
-    return DocumentRegistry(_SAMPLE.read_bytes())
+    return DocumentRegistry(read_sample(_SAMPLE))
 
 
 def section_evidence(doc: Document, section: Section, *, retrieved_at: str) -> Evidence:

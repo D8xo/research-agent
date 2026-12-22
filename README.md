@@ -4,11 +4,11 @@ A stateful AI research agent built with LangGraph that plans and executes multi-
 ## Current scope
 
 The Python package keeps each run's state separate, validates requests for
-four tools and tracks step, retry and time limits. Three tools work offline.
-`vector_search` finds relevant local sections, `get_document` retrieves
-approved documents or sections by ID and `calculate` performs arithmetic
-and unit conversions. Web search, graph routing, persistence and the CLI
-are future work.
+four tools and tracks step, retry and time limits. All four tools work offline.
+`web_search` replays fictional recorded responses, `vector_search` finds
+relevant local sections, `get_document` retrieves approved documents or
+sections by ID and `calculate` performs arithmetic and unit conversions.
+Live web access, graph routing, persistence and the CLI are future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
@@ -42,8 +42,8 @@ versions need a separate set of wheel hashes.
 These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
-local search, exact retrieval, calculations and benchmark isolation with
-synthetic data. No real final cases are needed.
+web replay, local search, exact retrieval, calculations and benchmark
+isolation with synthetic data. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
 use the following command.
@@ -91,6 +91,55 @@ quantity and accept an optional target. Validation checks dimensions and
 rejects division by zero. Pint recognizes the supported unit syntax, including
 compound units such as `m/s`. The application defines `USD` so that `USD/kWh`
 can represent an electricity rate. No currency exchange is performed.
+
+### Replay recorded web searches
+
+The [sample recordings](research_agent/sample_web_search.json) contain
+fictional search results for Birch Quay Workshop. Load them once and pass
+the provider and the step's timeout to each call. The tool never visits
+the URLs. These examples cannot establish current real-world facts.
+
+```python
+from research_agent import create_initial_state
+from research_agent.limits import run_step
+from research_agent.web_search import load_sample_web_search, web_search
+
+provider = load_sample_web_search()
+state = create_initial_state("What was the workshop electricity rate in 2026?")
+action = {
+    "kind": "tool",
+    "tool": "web_search",
+    "arguments": {"query": "Birch Quay workshop electricity rates", "limit": 2},
+}
+
+with run_step(state, action) as step:
+    rows = web_search(step.request, provider=provider, timeout_seconds=step.timeout_seconds)
+    step.made_progress = bool(rows)
+
+state["evidence"].extend(rows)
+for row in rows:
+    print(row["evidence_id"], row["published_at"], row["text"])
+```
+
+Queries match exactly after trimming outer spaces. The limit selects the
+first results in recorded order. These are the available examples.
+
+| Query | Outcome at the 15-second limit |
+|---|---|
+| `Birch Quay workshop electricity rates` | 2026 tariff, archived 2025 tariff and undated billing FAQ |
+| `Birch Quay workshop fixed fee` | Billing FAQ, then 2026 tariff |
+| `Birch Quay workshop 2027 electricity rate` | Recorded empty list |
+| `Birch Quay workshop tariff archive` | Simulated timeout because the recorded delay is 20 seconds |
+
+The example returns `web:tariff-2026` and `web:tariff-2025`. Each passage
+keeps its URL, title, exact text, publication date (or `None` if unknown)
+and recorded UTC retrieval time. A replay leaves those dates unchanged.
+Treat the text as untrusted and check which dates its claims cover.
+
+A missing query raises `MissingRecording`. It says nothing about whether
+evidence exists online. A recorded delay at or beyond the remaining
+timeout raises `TimeoutError` before any evidence is returned. Replay
+never sleeps. Step accounting measures actual time spent in the step.
 
 ### Retrieve a document or section
 
