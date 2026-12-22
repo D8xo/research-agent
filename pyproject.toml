@@ -1,0 +1,6 @@
+[project]
+name = "research-agent"
+version = "0.1.0"
+description = "A stateful research agent for evidence-based answers."
+readme = "README.md"
+requires-python = ">=3.12"
