@@ -813,6 +813,60 @@ The comparison itself runs offline. Neither command changes the agent.
 See the [decision rule, measurements and setup costs](benchmarks/RETRIEVAL.md)
 for the input fingerprint, matched ranking checks and timing limitations.
 
+### Compare the three agent configurations
+
+Run the offline comparison from the workspace root.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.compare_agents
+```
+
+The command runs **six synthetic controls** once per configuration. It uses
+the application graph and actual tool contracts. It accepts no dataset path
+or split option. The control IDs occupy category slots used by the scorer.
+They do not load the similarly numbered development questions or keys.
+
+| Configuration | Planning | Storage |
+|---|---|---|
+| `fixed` | Commits to both requests before seeing any result | In memory |
+| `adaptive` | Can refine the local search with the returned web title | In memory |
+| `persistent` | Uses the same adaptive policy | Fresh SQLite database for each run |
+
+The search controls start with a recorded web query. The initial local
+query is the same question. The adaptive policy can append a printable
+title within the tool's query length limit. It treats that title as search
+text. A separate control names an approved document and requests a unit
+conversion. All three configurations use the same extractive answer builder
+and calculator. The policy sees the question, date and its own results.
+Only the evaluator handles answer keys and interruption schedules.
+
+Each configuration runs first twice. Every trial starts with a unique run
+ID and fresh tools. The evaluator checks a fingerprint of the question,
+date, ordered snapshots, fault schedule and shared settings before scoring.
+It rejects stale inputs, missing pairs and reused IDs. All three use the
+same TF-IDF retrieval, deterministic offline rules, [limits](#step-accounting)
+and scorer. The report shows paired outcomes by category, failure causes,
+citation support, calculator accuracy, recovery, calls, retries, latency
+and API cost. A failed run stays in the denominator. If a restart loses
+its dispatch log, the affected call totals are unavailable.
+
+The timeout control charges a failed web attempt before retrying. Two other
+controls stop after the first tool at distinct storage boundaries. One stops
+after SQLite commits the result and before the next graph checkpoint. The
+other stops immediately after that checkpoint. A fresh Python process
+reopens the saved run. It verifies the run state and continues with the
+remaining budget. The in-memory configurations stop at the corresponding
+tool boundary and record a memory loss. They receive no saved state.
+
+The expected control counts are 3/6 fixed, 4/6 adaptive and 6/6 persistent.
+One ambiguous venue question tests whether the first result changes the
+second search. Persistence accounts for the other two differences. These
+controls demonstrate the intended execution paths only. The two-request
+policy assumes local passages and supports a narrow conversion format.
+It has not been evaluated on the full development or final workflows.
+Latency includes graph construction, storage, restart and answer assembly.
+With six trials the nearest-rank p95 is the slowest trial.
+
 ### Final evaluation boundary
 
 Keep the local `.holdout/` folder, private curator history and final answer

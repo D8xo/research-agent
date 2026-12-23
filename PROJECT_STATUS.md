@@ -2,11 +2,52 @@
 
 ## Current checkpoint
 
-- **Task 16A** implemented and verified on 2026-12-23. Owner review is pending.
-- **Progress** is 19 of 26 tasks implemented, with 7 remaining.
-- **Stopping point** is the paired development retrieval study. TF-IDF stays in the agent. The three agent configurations have not been compared.
-- **Next proposed task** is 17, comparing fixed-plan, adaptive and persistent adaptive agents under matched conditions. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 16A. The sealed benchmark remains closed.
+- **Task 17** implemented and verified on 2026-12-23. Owner review is pending.
+- **Progress** is 20 of 26 tasks implemented, with 6 remaining.
+- **Stopping point** is the matched three-configuration comparison on synthetic controls. No development rehearsal or final evaluation has run.
+- **Next proposed task** is 18, auditing the sealed split and evaluation protocol using public checks and substitutes without exposing final cases. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 17. The comparison policy is limited to the control formats. Broader workflow support remains to be checked for the development rehearsal.
+
+## Task 17 record
+
+| File | Work |
+|---|---|
+| `benchmarks/compare_agents.py`, `benchmarks/paired.py` | Executed one matched trial per configuration and control. Recomputed conditions, checked unique identities, retained failures and paired results by category using the existing scorer. |
+| `benchmarks/comparison_controls.py`, `benchmarks/comparison_inputs.py` | Created six in-memory synthetic controls, fresh local and recorded web resources and a fingerprint for inputs, fault schedules and shared settings. |
+| `benchmarks/comparison_policy.py`, `benchmarks/comparison_graph.py` | Precommitted the fixed requests, refined the adaptive local query using the recorded web title and observed real graph dispatches including failed attempts. |
+| `benchmarks/comparison_saver.py`, `benchmarks/comparison_restart.py` | Checked both SQLite boundaries and reopened each interrupted run in a separate Python process. Verified saved state, identity, counters and tool history. |
+| `tests/test_comparison_inputs.py`, `tests/test_comparison_policy.py`, `tests/test_comparison_runner.py`, `tests/test_comparison_saver.py`, `tests/test_paired.py` | Exercised plan differences, scoring, retries, failure retention, stale conditions, missing observations, fresh processes and both interruption boundaries. |
+| `README.md`, `PROJECT_STATUS.md` | Documented the control results, timing boundaries, limitations and review checkpoint. |
+
+### Synthetic comparison
+
+The evaluator used the same ordered snapshots, questions, dates, TF-IDF search, four tool contracts, step and time limits, deterministic model settings, interruption schedule and scoring for all configurations. It rotated which configuration ran first. The planner never received keys or fault schedules. The persistent configuration uses the adaptive policy unchanged.
+
+| Configuration | Passed | Supported citations | Recovery | Attempts | Median latency | p95 latency |
+|---|---:|---:|---:|---:|---:|---:|
+| Fixed plan | 3/6 | 7/8 | 1/3 | 11 | 37.74 ms | 564.42 ms |
+| Adaptive | 4/6 | 8/8 | 1/3 | 11 | 27.84 ms | 443.88 ms |
+| Persistent adaptive | 6/6 | 12/12 | 3/3 | 13 | 454.05 ms | 24,091.73 ms |
+
+One deliberately ambiguous venue lookup separated the fixed and adaptive policies. The fixed local query found the old venue. The web title directed both adaptive queries to the current instructions. All three converted the measurement correctly, retried the scheduled timeout once and made zero duplicate calls. API charges were $0.
+
+Both in-memory configurations lost their state at two scheduled stops. Only SQLite could preserve completed work. The persistent trials resumed from the saved result and from the checkpoint with the original run ID, one completed attempt, step 2 and unchanged active seconds. Each fresh process ran only the remaining local search. A missing worker report makes dispatch totals unavailable and leaves the failure in the denominator.
+
+These figures are from one measured synthetic comparison. Six trials make the p95 the maximum. Wall time includes resource and graph construction, SQLite setup and cleanup, interpreter startup for restarts and answer assembly. Scoring is excluded. The latency difference includes the extra work needed to finish interrupted runs. The controls require local data and exercise two planned calls, including a specific document and unit conversion format. They do not estimate general research accuracy.
+
+### Verification
+
+From the workspace root in PowerShell, run the following offline checks.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.compare_agents
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_comparison_inputs.py tests/test_comparison_policy.py tests/test_comparison_runner.py tests/test_comparison_saver.py tests/test_paired.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The 56 focused checks passed. All 854 full-suite tests passed. The test guard reported zero attempted access to the network, protected benchmark or real model assets.
+- The standalone comparison and automated integration checks agreed on all three completion counts, all tool attempt totals and zero duplicate calls. All 18 trials used distinct run IDs. Both interruption checks used distinct process IDs across each restart.
+- The comparison accepted no dataset selection. No actual development workflows, sealed inputs, final keys, manifest, live tools or model weights were needed for this comparison. The standard agent, scoring protocol and default retriever are unchanged.
 
 ## Task 16A record
 
@@ -589,7 +630,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 16A, including 02A and 08A, are implemented. Tasks 17 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 17, including 02A, 08A and 16A, are implemented. Tasks 18 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
