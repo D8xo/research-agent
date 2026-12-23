@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from contextvars import Context
 from copy import deepcopy
+from typing import Literal
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
@@ -140,6 +141,11 @@ class OfflineGraph:
 
     def invoke(self, state: ResearchState) -> ResearchState:
         """Run a copy to a terminal or waiting state without inheriting external tracing."""
+        return self._execute(state, mode="start")
+
+    def _execute(
+        self, state: ResearchState, *, mode: Literal["start", "prepare", "resume"]
+    ) -> ResearchState:
         if state["status"] != "running":
             return deepcopy(state)
 
@@ -148,10 +154,15 @@ class OfflineGraph:
                 # Leave room for the final transition after the last budgeted step.
                 config = {"recursion_limit": MAX_STEPS + 3}
                 if self._graph.checkpointer is None:
+                    if mode != "start":
+                        raise RuntimeError("Recovery requires a checkpointer.")
                     return self._graph.invoke(state, config)
+                # None continues the latest thread and applies its pending writes.
+                # Supplying a state here would start a new pass through the planner.
                 return self._graph.invoke(
-                    state,
+                    None if mode == "resume" else state,
                     {**config, "configurable": {"thread_id": state["run_id"]}},
+                    interrupt_before=["decide"] if mode == "prepare" else None,
                     durability="sync",
                 )
 

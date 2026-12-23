@@ -9,10 +9,10 @@ four tools and tracks step, retry and time limits. All four tools work offline.
 relevant local sections, `get_document` retrieves approved documents or
 sections by ID and `calculate` performs arithmetic and unit conversions.
 A LangGraph workflow routes between them and verifies a cited workshop
-cost estimate. It runs in memory by default, with optional SQLite checkpoints
-for separate runs. An optional local model check exercises one recorded web
-search through the same graph. Live web access, general model planning,
-interrupted tool recovery and the research CLI are future work.
+cost estimate. It runs in memory by default. Optional SQLite checkpoints
+keep runs separate and let you resume interrupted work. An optional local
+model check exercises one recorded web search through the same graph.
+Live web access, general model planning and the research CLI are future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
@@ -47,8 +47,9 @@ These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
 web replay, local search, exact retrieval, calculations, graph routing,
-citation support, uncertainty, retry limits, SQLite reloads in a fresh Python
-process, model reply validation and benchmark isolation with synthetic data.
+citation support, uncertainty, retry limits, SQLite reloads and recovery in a
+fresh Python process, model reply validation and benchmark isolation with
+synthetic data.
 The tests substitute model responses. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
@@ -276,8 +277,44 @@ include the questions, passages, answers and tool history in unencrypted
 form. Open only trusted files. Run IDs separate the histories within the
 database. Anyone with access to the file can read them.
 
-Reopening a saved state does not automatically resume an interrupted
-tool call. Recovery around tool execution is scheduled separately.
+### Recover interrupted runs
+
+Use `prepare(question)` to save the plan and get a run ID before any
+decisions or tool calls. Keep the printed ID. If Python exits early, repeat
+only the second command with the same database, planner and data. In a new
+PowerShell session, set `$runId` to the saved ID first.
+
+```powershell
+$runId = @"
+from research_agent.persistence import SqliteRuns
+
+question = "How much does it cost to run Equipment A for 8 hours in March 2026?"
+with SqliteRuns("research-runs.sqlite3") as runs:
+    print(runs.prepare(question))
+"@ | .\.venv\Scripts\python.exe -B -
+$runId
+
+@"
+import sys
+from research_agent.persistence import SqliteRuns
+
+with SqliteRuns("research-runs.sqlite3") as runs:
+    state = runs.resume(sys.argv[1])
+    print(state["status"], state["step_count"], len(state["tool_history"]))
+    print(state["final_answer"] or state["stop_reason"])
+"@ | .\.venv\Scripts\python.exe -B - $runId
+```
+
+The example prints `completed 11 5` and a cited estimate of 3 USD.
+Calling `resume(run_id)` again returns the saved answer. It also leaves
+failed, insufficient and waiting runs unchanged. Use `clarify` to answer a
+pending question.
+
+LangGraph saves tool results in SQLite and can reuse them even if the process
+stops before the next full checkpoint. Saved attempts and active time still
+count against the run's limits. Time spent offline does not. A saved timeout
+can trigger the next allowed retry. If a process stops **before the result is
+saved**, the unfinished call can run again.
 
 ## Optional local model compatibility check
 

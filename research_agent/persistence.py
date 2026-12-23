@@ -63,7 +63,7 @@ class SqliteRuns:
         self._provider = provider
         self._connection: sqlite3.Connection | None = None
         self._agent: OfflineGraph | None = None
-        # A clarification reads and advances the same thread as one operation.
+        # Keep loading and advancing a run together for resume and clarification.
         self._lock = Lock()
 
     def __enter__(self) -> Self:
@@ -99,16 +99,26 @@ class SqliteRuns:
             raise RuntimeError("Open SqliteRuns with a 'with' block.")
         return self._agent
 
-    def start(self, question: str) -> ResearchState:
-        """Generate a fresh identity even if this question has been asked before."""
+    def _new(self, question: str) -> ResearchState:
         if not isinstance(question, str):
             raise ValueError("Expected a text question.")
         state = create_initial_state(question)
+        if self._graph()._checkpoint(state["run_id"]) is not None:
+            raise ValueError("The generated run ID is already in use.")
+        return state
+
+    def start(self, question: str) -> ResearchState:
+        """Generate a fresh identity even if this question has been asked before."""
         with self._lock:
-            agent = self._graph()
-            if agent._checkpoint(state["run_id"]) is not None:
-                raise ValueError("The generated run ID is already in use.")
-            return agent.invoke(state)
+            return self._graph().invoke(self._new(question))
+
+    def prepare(self, question: str) -> str:
+        """Persist a new run and return its ID before the first decision or tool call."""
+        with self._lock:
+            state = self._new(question)
+            state["plan"] = list(self._planner.tasks)
+            self._graph()._execute(state, mode="prepare")
+            return state["run_id"]
 
     def _load(self, run_id: str) -> ResearchState:
         _check_id(run_id)
@@ -128,10 +138,22 @@ class SqliteRuns:
         with self._lock:
             return self._load(run_id)
 
+    def _check_plan(self, state: ResearchState) -> None:
+        if state["plan"] != list(self._planner.tasks):
+            raise ValueError("The saved plan does not match this planner.")
+
+    def resume(self, run_id: str) -> ResearchState:
+        """Continue only unfinished work. Waiting and stopped runs remain unchanged."""
+        with self._lock:
+            state = self._load(run_id)
+            if state["status"] != "running":
+                return state
+            self._check_plan(state)
+            return self._graph()._execute(state, mode="resume")
+
     def clarify(self, run_id: str, question: str) -> ResearchState:
         """Answer a pending clarification using the stored budget and history."""
         with self._lock:
             state = self._load(run_id)
-            if state["plan"] != list(self._planner.tasks):
-                raise ValueError("The saved plan does not match this planner.")
+            self._check_plan(state)
             return self._graph().clarify(state, question)

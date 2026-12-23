@@ -2,11 +2,40 @@
 
 ## Current checkpoint
 
-- **Task 11** implemented and verified on 2026-12-22. Owner review is pending.
-- **Progress** is 13 of 26 tasks implemented, with 13 remaining including Task 16A.
-- **Stopping point** is opt-in SQLite persistence with run isolation, fresh-process reloads and saved clarification. In-memory execution remains the default.
-- **Next proposed task** is 12, recovering interrupted tool work and testing reuse of saved calls. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 11. Keep the frozen benchmark closed during development.
+- **Task 12** implemented and verified on 2026-12-22. Owner review is pending.
+- **Progress** is 14 of 26 tasks implemented, with 12 remaining including Task 16A.
+- **Stopping point** is recovery of interrupted SQLite runs by ID. The default in-memory workflow is unchanged.
+- **Next proposed task** is 13, tracing steps and redacting sensitive data. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 12. Keep the frozen benchmark closed during development.
+
+## Task 12 record
+
+| File | Work |
+|---|---|
+| `research_agent/graph.py` | Pause before the first decision and continue an existing LangGraph thread with its saved results. |
+| `research_agent/persistence.py` | Add `prepare(question)` and `resume(run_id)`. Validate the saved ID, state and plan before continuing a running thread. |
+| `tests/test_recovery.py` | Exercise both storage boundaries, fresh-process recovery, repeated interruptions, retries, isolation, time limits and stopped runs. |
+| `README.md`, `PROJECT_STATUS.md` | Document the PowerShell recovery workflow, its limits, verification and stopping point. |
+
+Use `prepare` to get the run ID before any decision or tool execution. Save that ID and call `resume` with the same trusted database, planner and data. Use one writer per run. LangGraph can reuse a committed tool result even when the next full checkpoint is missing. This uses the existing SQLite saver without a second result cache or a schema change. Waiting runs still require `clarify`. Completed, failed and insufficient runs return their saved state.
+
+Recovery preserves saved step, attempt and active time counters. A recorded timeout can consume an allowed retry. An interruption **before** a result reaches durable storage can cause the unfinished call to run again. There is no guarantee of exactly-once execution for external side effects.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_recovery.py tests/test_persistence.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The baseline passed 477 tests. All 33 focused tests passed, including 13 recovery tests. All 490 tests passed in the final offline suite. The guard recorded zero attempts to access the network, protected benchmark or real model files.
+- For each of five tool attempts, tests interrupted once after SQLite committed the result and once after the following checkpoint. The tests checked the stored checkpoint and pending writes directly. A fresh interpreter resumed all ten cases in reverse order. Every combined dispatch history matched the uninterrupted five calls. All answers verified with the same citations and 11 steps.
+- Separate process-exit checks stopped an eight-hour run after saving the web result and again after the first calculation checkpoint. Only the final calculation remained. The answer was 3 USD. A six-hour run stopped after a saved timeout and after the retry checkpoint. It completed in 12 steps with one retry and an answer of 2.25 USD. The first run stayed unchanged. SQLite integrity checks passed.
+- Four concurrent resumes on one handle after an interrupted clarification produced the same verified answer with five total tool calls. Another run stopped at three search attempts across three interruptions. A simulated hour offline left one second of active time, and the late tool result was rejected.
+- The README PowerShell example produced identical cited answers on two resumes, with 11 steps, five tool calls and 14 checkpoints in one thread. Temporary databases and their sidecars were removed.
+- No new dependencies, live search, model inference or held-out evaluation were needed. Task 13 has not started.
 
 ## Task 11 record
 
@@ -406,7 +435,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 11, including 02A and 08A, are implemented. Tasks 12 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 12, including 02A and 08A, are implemented. Tasks 13 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
