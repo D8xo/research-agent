@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-002",
+  "question": "As of 9 May 2026, which file format does the Brindle Lantern animation festival require for previews?",
+  "as_of": "2026-05-09",
+  "sources": [
+    {
+      "source_id": "s002a",
+      "kind": "web",
+      "title": "Brindle Lantern preview update",
+      "locator": "https://brindlelantern.example/entries/preview-update",
+      "text": "Effective 6 May 2026, Brindle Lantern accepts festival previews only in WebM format. This replaces the preview requirement in the April call.",
+      "published_on": "2026-05-05",
+      "captured_on": "2026-05-06"
+    },
+    {
+      "source_id": "s002b",
+      "kind": "web",
+      "title": "April call for short animations",
+      "locator": "https://brindlelantern.example/entries/april-call",
+      "text": "The Brindle Lantern animation festival opened submissions on 2 April 2026. Entrants must upload a preview in MP4 format.",
+      "published_on": "2026-04-02",
+      "captured_on": "2026-04-03"
+    }
+  ]
+}

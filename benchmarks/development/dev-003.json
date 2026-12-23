@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-003",
+  "question": "As of 15 June 2026, has the Northglass mural walk reopened, and if so, on what date?",
+  "as_of": "2026-06-15",
+  "sources": [
+    {
+      "source_id": "s003a",
+      "kind": "web",
+      "title": "Mural conservation work",
+      "locator": "https://northglass.example/arts/conservation",
+      "text": "The Northglass mural walk closed to visitors on 23 May 2026. Conservators expected the route to remain closed through June.",
+      "published_on": "2026-05-24",
+      "captured_on": "2026-05-25"
+    },
+    {
+      "source_id": "s003b",
+      "kind": "web",
+      "title": "Northglass mural walk reopens early",
+      "locator": "https://northglass.example/arts/reopening",
+      "text": "Conservators finished ahead of schedule. The Northglass mural walk reopened to visitors on 11 June 2026 and remains open daily.",
+      "published_on": "2026-06-12",
+      "captured_on": "2026-06-14"
+    }
+  ]
+}

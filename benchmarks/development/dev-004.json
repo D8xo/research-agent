@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-004",
+  "question": "According to the Saltfern archive guide, where do staff put oversized charts between exhibitions?",
+  "as_of": "2026-03-20",
+  "sources": [
+    {
+      "source_id": "s004a",
+      "kind": "local",
+      "title": "Saltfern archive guide to maps",
+      "locator": "D004#storage",
+      "text": "The 2025 guide assigns oversize nautical maps to the flat drawers in Reed Room whenever they are off display.",
+      "published_on": "2025-11-14",
+      "captured_on": "2026-02-28"
+    },
+    {
+      "source_id": "s004b",
+      "kind": "local",
+      "title": "Saltfern archive guide to travelling exhibits",
+      "locator": "D004#transport",
+      "text": "For the 2026 touring exhibition, staff pack oversized charts in wide transit tubes when moving them between venues.",
+      "published_on": "2026-01-05",
+      "captured_on": "2026-03-01"
+    }
+  ]
+}

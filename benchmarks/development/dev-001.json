@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-001",
+  "question": "Where should foot passengers board the Kestrel ferry at Moonrush on 18 March 2026?",
+  "as_of": "2026-03-18",
+  "sources": [
+    {
+      "source_id": "s001a",
+      "kind": "web",
+      "title": "Moonrush winter sailings",
+      "locator": "https://moonrush.example/sailings/winter",
+      "text": "The winter timetable begins on 8 January 2026. Foot passengers board the Kestrel ferry at Willow Pier in Moonrush.",
+      "published_on": "2026-01-05",
+      "captured_on": "2026-01-08"
+    },
+    {
+      "source_id": "s001b",
+      "kind": "web",
+      "title": "Kestrel boarding change",
+      "locator": "https://moonrush.example/notices/pier-repairs",
+      "text": "From 12 March through 4 April 2026, foot passengers at Moonrush board the Kestrel ferry at Copper Jetty while Willow Pier is repaired.",
+      "published_on": "2026-03-10",
+      "captured_on": "2026-03-11"
+    }
+  ]
+}

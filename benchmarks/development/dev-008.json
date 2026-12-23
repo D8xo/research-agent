@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-008",
+  "question": "The loose tile from the Trefoil Bath has a forked kite stamped on its back. Sketch the correct placement in words for the restorer so the painted fish will be upright.",
+  "as_of": "2026-04-21",
+  "sources": [
+    {
+      "source_id": "s008c",
+      "kind": "local",
+      "title": "Trefoil Bath, salvage tray notes",
+      "locator": "D108#reverse",
+      "text": "On the reverse of the loose fish tile a forked kite points toward the short edge with the lilac glaze drip. A broad stripe of mortar survives on the opposite short edge. The drip is visible from either face.",
+      "published_on": "2026-04-13",
+      "captured_on": "2026-04-21"
+    },
+    {
+      "source_id": "s008d",
+      "kind": "web",
+      "title": "Saffron Kiln Guild, reading the setting marks",
+      "locator": "https://saffronkiln.example/conservation/kite",
+      "text": "On the fish panels supplied to the Trefoil Bath, the point of a forked kite always marks the upper edge of the finished scene. A plain kite marks the centre of a panel and gives no indication of orientation.",
+      "published_on": "2026-03-26",
+      "captured_on": "2026-04-21"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-011",
+  "question": "For the Larkglass planetarium's public show, convert the delay between the comet flash and the first bell to seconds.",
+  "as_of": "2026-02-11",
+  "sources": [
+    {
+      "source_id": "s011a",
+      "kind": "local",
+      "title": "Larkglass public show cue sheet",
+      "locator": "D011#spec",
+      "text": "In the public show, the first bell sounds 8250 ms after the comet flash. Both cues follow the same master clock.",
+      "published_on": "2026-02-06",
+      "captured_on": "2026-02-09"
+    },
+    {
+      "source_id": "s011b",
+      "kind": "local",
+      "title": "Larkglass rehearsal cue sheet",
+      "locator": "D011#rehearsal",
+      "text": "The rehearsal used a temporary bell cue 7800 ms after the comet flash to give the operator time to reset the sound desk.",
+      "published_on": "2026-02-03",
+      "captured_on": "2026-02-09"
+    }
+  ]
+}

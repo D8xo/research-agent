@@ -1,0 +1,80 @@
+[
+  {
+    "case_id": "dev-008",
+    "source_family": "trefoil-fish-panels",
+    "template": "orient-glazed-fragment-by-reverse-impression",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "The kite points to the short edge with the lilac glaze drip.",
+        "aliases": [
+          "The lilac drip marks the edge toward which the kite points."
+        ],
+        "sources": [
+          "s008c"
+        ]
+      },
+      {
+        "text": "Place the edge indicated by the forked kite at the top of the scene.",
+        "aliases": [
+          "The forked kite must point toward the upper edge of the panel."
+        ],
+        "sources": [
+          "s008d"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "dev-009",
+    "source_family": "dust-choir-dialect",
+    "template": "correct-final-caption-by-in-world-dialect",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "The final word is 'oru' in the Cave dialect.",
+        "aliases": [
+          "The closing 'oru' is spoken in Cave."
+        ],
+        "sources": [
+          "s009c"
+        ]
+      },
+      {
+        "text": "Change the caption to 'return', the Cave meaning of 'oru'.",
+        "aliases": [
+          "In Cave, 'oru' means 'return', so replace 'stay' with 'return'."
+        ],
+        "sources": [
+          "s009d"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "dev-010",
+    "source_family": "brassjaw-crocodile",
+    "template": "diagnose-wrong-stage-note-from-cam-profile",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "The sparrow cue strikes the silver tooth, which had a round cam instead of the specified slotted cam.",
+        "aliases": [
+          "The crew fitted a round cam in place of the slotted one on the silver tooth used for the sparrow cue."
+        ],
+        "sources": [
+          "s010c"
+        ]
+      },
+      {
+        "text": "A round cam triggers the low bell, while the specified slotted cam triggers the high bell.",
+        "aliases": [
+          "The low bell sounded because a round cam selects it, whereas a slotted cam selects the high bell."
+        ],
+        "sources": [
+          "s010d"
+        ]
+      }
+    ]
+  }
+]

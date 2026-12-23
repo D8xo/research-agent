@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-007",
+  "question": "Proofread the place name Mellffara in the Vesper Press pocket gazetteer. Return the exact spelling for the reprint.",
+  "as_of": "2026-08-22",
+  "sources": [
+    {
+      "source_id": "s007e",
+      "kind": "local",
+      "title": "Vesper Press gazetteer corrections",
+      "locator": "VP7#gazetteer",
+      "text": "The July 2026 place name glossary corrects Mellffara to Mellfara. Delete the second f introduced when the ligature was expanded.",
+      "published_on": "2026-07-12",
+      "captured_on": "2026-08-15"
+    },
+    {
+      "source_id": "s007f",
+      "kind": "local",
+      "title": "Vesper Press family name index",
+      "locator": "VP7#surnames",
+      "text": "The July 2026 surname glossary preserves Mellffara with both f characters in the credits for the family of engravers.",
+      "published_on": "2026-07-12",
+      "captured_on": "2026-08-15"
+    }
+  ]
+}

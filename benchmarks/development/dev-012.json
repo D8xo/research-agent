@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-012",
+  "question": "How many square metres of fabric cover the rectangular front face of the Northspan kite fair's welcome banner, excluding the hem?",
+  "as_of": "2026-04-24",
+  "sources": [
+    {
+      "source_id": "s012a",
+      "kind": "web",
+      "title": "Northspan welcome banner artwork guide",
+      "locator": "https://northspan-kites.example/fair/artwork",
+      "text": "The finished front face of the welcome banner is a rectangle 3.2 m wide and 145 cm high. Both dimensions exclude the hem.",
+      "published_on": "2026-04-10",
+      "captured_on": "2026-04-21"
+    },
+    {
+      "source_id": "s012b",
+      "kind": "web",
+      "title": "Northspan welcome banner cutting guide",
+      "locator": "https://northspan-kites.example/fair/cutting",
+      "text": "Including the fabric for the hem on each edge, the cutting pattern for the welcome banner measures 3.3 m by 155 cm.",
+      "published_on": "2026-04-11",
+      "captured_on": "2026-04-21"
+    }
+  ]
+}

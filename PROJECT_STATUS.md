@@ -2,11 +2,43 @@
 
 ## Current checkpoint
 
-- **Task 15** implemented and verified on 2026-12-23. Owner review is pending.
-- **Progress** is 17 of 26 tasks implemented, with 9 remaining including Task 16A.
-- **Stopping point** is offline validation of untrusted content, actions, tool responses and saved budgets.
-- **Next proposed task** is 16, building the scorer and 20 development workflows. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 15. The frozen benchmark stays closed.
+- **Task 16** implemented and verified on 2026-12-23. Owner review is pending.
+- **Progress** is 18 of 26 tasks implemented, with 8 remaining including Task 16A.
+- **Stopping point** is the development scorer and 20 reviewed offline workflows. The agent configurations have not been benchmarked.
+- **Next proposed task** is 16A, comparing TF-IDF with semantic embeddings on development data. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 16. Live services, downloaded embeddings and the sealed benchmark were not needed.
+
+## Task 16 record
+
+| File | Work |
+|---|---|
+| `benchmarks/development/dev-001.json` through `dev-020.json` | Added 20 fictional, dated workflows. Agent inputs exclude answer keys and fault schedules. |
+| `benchmarks/keys/` | Added separate development rubrics in `freshness.json`, `retrieval.json`, `synthesis.json`, `calculation.json`, `insufficient.json` and `recovery.json`. |
+| `benchmarks/observations.py`, `benchmarks/rubric.py` | Defined evaluator observations, fixed input IDs and strict key loading with source, date, calculation and category checks. |
+| `benchmarks/reference.py`, `benchmarks/scoring.py` | Built synthetic reference responses and checked dispositions, claims, collected sources, numerical work, permissions, budgets and fault recovery. |
+| `benchmarks/metrics.py`, `benchmarks/run_development.py` | Added deterministic self-checks and a development-only JSON batch scorer with failure counts and aggregate metrics. |
+| `tests/test_metrics.py`, `tests/test_rubric.py`, `tests/test_scoring.py`, `tests/test_scoring_recovery.py`, `tests/test_development_runner.py` | Added 108 checks for the development scorer, including malformed inputs, known failures, repeatability, restricted file access and label separation. |
+| `README.md`, `PROJECT_STATUS.md` | Documented scorer usage, interpretation, limits, verification and review checkpoint. |
+
+The development set has three freshness, four retrieval, three synthesis, four calculation, three insufficient-evidence and three recovery workflows. The original independent curator checked proposals against retained private context without opening the sealed files. Six development IDs were flagged initially. All six were replaced, one was revised again and the final review reported no conflicts. No final inputs, keys, protocol or manifest were changed.
+
+The scorer accepts reviewed statements and explicit paraphrases. It normalizes whitespace and preserves case, including unit symbols. Other phrasings need blinded review. Each source ID identifies a complete snapshot passage. The evaluator must supply all claims and truthful observations about actual calls, safety, process restarts and costs. Missing measurements and empty ratios remain unavailable. The scorer checks supplied observations and cannot establish that an unobserved action took place.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.run_development --self-check
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_rubric.py tests/test_metrics.py tests/test_scoring.py tests/test_scoring_recovery.py tests/test_development_runner.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- All 108 focused tests and 715 full-suite tests passed. The guard recorded zero attempted access to the network, protected benchmark or local model assets.
+- Two separate PowerShell self-checks produced identical reports. All 20 synthetic reference responses passed and all 20 deliberately broken controls failed. These are scorer checks only.
+- A separate synthetic JSON batch with one unresolved execution error retained all 20 workflows and reported 19 passes and one execution failure. Missing latency and cost remained unavailable. Reversing input order did not change the report.
+- Integration checks allowed reads of exactly the 20 reviewed inputs and six development key files for both scoring paths. Invalid splits, missing workflows, reused run IDs and arbitrary path options were rejected. Reports omitted answer text and key material.
+- No configuration comparison, full agent evaluation, real model, live search, installation or protected-data evaluation was run. Task 16A has not started.
 
 ## Task 15 record
 
@@ -527,7 +559,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 15, including 02A and 08A, are implemented. Tasks 16 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 16, including 02A and 08A, are implemented. Task 16A and Tasks 17 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

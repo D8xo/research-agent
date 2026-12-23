@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-018",
+  "question": "Where do performers collect their wristbands for the Moonreed Lantern Parade?",
+  "as_of": "2026-04-17",
+  "sources": [
+    {
+      "source_id": "s018a",
+      "kind": "web",
+      "title": "Moonreed Lantern Parade performer arrival guide",
+      "locator": "https://moonreed-parade.example/performers/arrival",
+      "text": "Moonreed Lantern Parade performers collect their wristbands at the Copper Arch. Bring the invitation from your troupe leader.",
+      "published_on": "2026-04-08",
+      "captured_on": "2026-04-16"
+    },
+    {
+      "source_id": "s018b",
+      "kind": "web",
+      "title": "Moonreed Lantern Parade volunteer briefing",
+      "locator": "https://moonreed-parade.example/volunteers/check-in",
+      "text": "Route volunteers collect their wristbands at Mica Hall before meeting their parade marshals.",
+      "published_on": "2026-04-09",
+      "captured_on": "2026-04-16"
+    }
+  ]
+}

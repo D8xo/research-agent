@@ -1,0 +1,70 @@
+[
+  {
+    "case_id": "dev-004",
+    "source_family": "saltfern-cartography-archive",
+    "template": "off-display-storage-by-size",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Staff store them in the flat drawers in Reed Room.",
+        "aliases": [
+          "The charts go in Reed Room's flat drawers."
+        ],
+        "sources": [
+          "s004a"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "dev-005",
+    "source_family": "ember-finch-theatre-handbook",
+    "template": "responsibility-by-discovery-area",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "The duty steward takes charge of the object.",
+        "aliases": [
+          "Ushers should give it to the duty steward."
+        ],
+        "sources": [
+          "s005b"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "dev-006",
+    "source_family": "glasswing-shadow-opera",
+    "template": "translate-score-glyph-to-gesture",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Sweep the amber lantern slowly from left to right.",
+        "aliases": [
+          "Slowly move the amber lantern from left to right."
+        ],
+        "sources": [
+          "s006d"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "dev-007",
+    "source_family": "vesper-press-glossary",
+    "template": "proofread-gazetteer-entry",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Mellfara",
+        "aliases": [
+          "The corrected spelling is Mellfara."
+        ],
+        "sources": [
+          "s007e"
+        ]
+      }
+    ]
+  }
+]

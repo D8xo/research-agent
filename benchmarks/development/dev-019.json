@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-019",
+  "question": "Which tray holds the cobalt glaze samples in the Alderfin Ceramics Archive?",
+  "as_of": "2026-07-21",
+  "sources": [
+    {
+      "source_id": "s019a",
+      "kind": "local",
+      "title": "Alderfin Ceramics Archive glaze inventory",
+      "locator": "D019#entry",
+      "text": "The Alderfin Ceramics Archive stores the cobalt glaze samples in the Heron tray. Each sample bears the kiln mark on the reverse.",
+      "published_on": "2026-07-02",
+      "captured_on": "2026-07-20"
+    },
+    {
+      "source_id": "s019b",
+      "kind": "local",
+      "title": "Alderfin Ceramics Archive pigment inventory",
+      "locator": "D019B#entry",
+      "text": "The Osprey tray holds the cobalt pigment samples. Sealed vials keep the dry pigments separate.",
+      "published_on": "2026-07-02",
+      "captured_on": "2026-07-20"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "case_id": "dev-018",
+    "source_family": "moonreed-lantern-parade",
+    "template": "performer-wristband-collection",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Moonreed Lantern Parade performers collect their wristbands at the Copper Arch.",
+        "aliases": ["Performers pick up their wristbands at the Copper Arch."],
+        "sources": ["s018a"]
+      }
+    ],
+    "interruption": {"event": "transient_failure", "tool_attempt": 1}
+  },
+  {
+    "case_id": "dev-019",
+    "source_family": "alderfin-ceramics-archive",
+    "template": "glaze-sample-storage-tray",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "The Alderfin Ceramics Archive stores the cobalt glaze samples in the Heron tray.",
+        "aliases": ["The Heron tray holds the cobalt glaze samples."],
+        "sources": ["s019a"]
+      }
+    ],
+    "interruption": {"event": "after_result_save", "tool_attempt": 1}
+  },
+  {
+    "case_id": "dev-020",
+    "source_family": "kestrel-mere-sound-survey",
+    "template": "habitat-recorder-call-sign",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "The Kestrel Mere sound survey uses the call sign Bramble for the reed bed recorder.",
+        "aliases": ["The reed bed recorder's call sign is Bramble."],
+        "sources": ["s020a"]
+      }
+    ],
+    "interruption": {"event": "after_checkpoint", "tool_attempt": 1}
+  }
+]

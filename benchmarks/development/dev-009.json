@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-009",
+  "question": "A captioner translated the last word of the radio play Dust Choir as 'stay'. Make the case for keeping or changing that caption using the fictional dialect spoken in the final scene.",
+  "as_of": "2026-07-18",
+  "sources": [
+    {
+      "source_id": "s009c",
+      "kind": "web",
+      "title": "Dust Choir, director's commentary on the broadcast cut",
+      "locator": "https://dustchoir.example/episodes/closing-voices",
+      "text": "The last scene follows the crew into the basalt caves. From the first echo onwards every line is in the Cave dialect, including the single closing word 'oru'. The earlier deck dialogue is in the Sail dialect.",
+      "published_on": "2026-07-16",
+      "captured_on": "2026-07-18"
+    },
+    {
+      "source_id": "s009d",
+      "kind": "local",
+      "title": "Mirellian dialogue coach's pocket lexicon",
+      "locator": "D109#oru",
+      "text": "Oru is a command. In Sail it means 'stay'. In Cave the same sound means 'return'. To tell someone to stay in Cave, the speaker would use 'mahl'. These glosses apply to the broadcast script.",
+      "published_on": "2026-06-28",
+      "captured_on": "2026-07-18"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-013",
+  "question": "After the morning print run at Mossvale Press, what mass of indigo ink remained in reservoir B, in kilograms?",
+  "as_of": "2026-06-09",
+  "sources": [
+    {
+      "source_id": "s013a",
+      "kind": "local",
+      "title": "Mossvale Press morning log for reservoir B",
+      "locator": "D013#spec",
+      "text": "Reservoir B held 8.75 kg of indigo ink when the morning print run began. The press used 620 g during the run. No ink was added or lost.",
+      "published_on": "2026-06-08",
+      "captured_on": "2026-06-09"
+    },
+    {
+      "source_id": "s013b",
+      "kind": "local",
+      "title": "Mossvale Press morning log for reservoir A",
+      "locator": "D013#reservoirA",
+      "text": "Reservoir A started the same morning print run with 8.75 kg of indigo ink. It supplied 480 g to the second press.",
+      "published_on": "2026-06-08",
+      "captured_on": "2026-06-09"
+    }
+  ]
+}

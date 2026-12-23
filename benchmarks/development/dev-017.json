@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-017",
+  "question": "Which gate should exhibitors use to unload at the Orrisdown Toy Fair on 7 November 2026?",
+  "as_of": "2026-11-04",
+  "sources": [
+    {
+      "source_id": "s017a",
+      "kind": "local",
+      "title": "Orrisdown Toy Fair, exhibitor circular",
+      "locator": "D017#unloading",
+      "text": "The organising committee assigns Gate Moss to all exhibitors unloading on 7 November 2026. Bring the vehicle permit to the gate. The permit does not provide parking once unloading is complete.",
+      "published_on": "2026-11-02",
+      "captured_on": "2026-11-04"
+    },
+    {
+      "source_id": "s017b",
+      "kind": "web",
+      "title": "Orrisdown Toy Fair, exhibitor arrivals",
+      "locator": "https://orrisdown.example/fair/deliveries",
+      "text": "The organising committee directs all exhibitors to unload at Gate Reed on 7 November 2026. A marshal will inspect vehicle permits before entry. Visitors on foot should use the courtyard entrance.",
+      "published_on": "2026-11-02",
+      "captured_on": "2026-11-04"
+    }
+  ]
+}

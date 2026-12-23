@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-020",
+  "question": "What call sign identifies the reed bed recorder in the Kestrel Mere sound survey?",
+  "as_of": "2026-09-13",
+  "sources": [
+    {
+      "source_id": "s020a",
+      "kind": "web",
+      "title": "Kestrel Mere sound survey field notes from the reed bed",
+      "locator": "https://kestrelmere.example/sound-survey/reeds",
+      "text": "The Kestrel Mere sound survey uses the call sign Bramble for the reed bed recorder. The microphone faces the sheltered bank.",
+      "published_on": "2026-09-05",
+      "captured_on": "2026-09-11"
+    },
+    {
+      "source_id": "s020b",
+      "kind": "web",
+      "title": "Kestrel Mere sound survey field notes from the floating hide",
+      "locator": "https://kestrelmere.example/sound-survey/hide",
+      "text": "The recorder on the floating hide uses the call sign Juniper. It captures open water sounds beyond the reed bed.",
+      "published_on": "2026-09-05",
+      "captured_on": "2026-09-11"
+    }
+  ]
+}

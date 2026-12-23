@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-006",
+  "question": "Translate the cue LUM~ in a Glasswing shadow opera score into a stage direction for the lantern player.",
+  "as_of": "2026-09-14",
+  "sources": [
+    {
+      "source_id": "s006c",
+      "kind": "local",
+      "title": "Glasswing cue book for plain symbols",
+      "locator": "OP6#steady",
+      "text": "In the 2026 score, LUM alone directs the player to hold a white lantern still for the entire phrase.",
+      "published_on": "2026-07-11",
+      "captured_on": "2026-09-10"
+    },
+    {
+      "source_id": "s006d",
+      "kind": "local",
+      "title": "Glasswing notation for moving lights",
+      "locator": "OP6#motion",
+      "text": "The 2026 shadow opera score uses LUM~ for a slow sweep of the amber lantern from left to right.",
+      "published_on": "2026-07-11",
+      "captured_on": "2026-09-10"
+    }
+  ]
+}

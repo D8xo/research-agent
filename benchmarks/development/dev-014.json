@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-014",
+  "question": "A replacement wax tear for the Brindlewick rain spirit mask must match the originals. What volume in mL should the maker pour into a single tear mould?",
+  "as_of": "2026-10-18",
+  "sources": [
+    {
+      "source_id": "s014a",
+      "kind": "web",
+      "title": "Brindlewick puppet archive, original rain spirit tears",
+      "locator": "https://brindlewick-puppets.example/masks/rain/tears",
+      "text": "The maker divided the entire 39.6 mL batch of melted beeswax equally among 18 identical tear moulds for the rain spirit mask. Each mould produced one wax tear.",
+      "published_on": "2026-10-09",
+      "captured_on": "2026-10-15"
+    },
+    {
+      "source_id": "s014b",
+      "kind": "web",
+      "title": "Brindlewick puppet archive, miniature rain spirit tears",
+      "locator": "https://brindlewick-puppets.example/miniatures/rain/tears",
+      "text": "For a miniature replica of the rain spirit mask, the maker shared 14.4 mL of melted beeswax equally among 18 smaller tear moulds.",
+      "published_on": "2026-10-11",
+      "captured_on": "2026-10-16"
+    }
+  ]
+}

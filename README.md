@@ -729,26 +729,80 @@ replay. The [public manifest](benchmarks/manifest.json) contains totals and
 integrity digests. The [scoring protocol](benchmarks/protocol.md) defines
 what counts as success.
 
-### Development
+### Check the development scorer
 
-Run this command to check the version, category totals, digest format and
-the local scoring protocol without opening the private cases.
+From PowerShell in the workspace root, run the offline scorer check.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.run_development --self-check
+```
+
+Expect 20 reference passes and 20 rejected negative controls. The check
+builds ideal observations from the reviewed development keys, repeats each
+score and tests a deliberate failure. It measures scorer behavior only.
+No agent, language model or live web query runs in this check.
+
+| Development IDs | Category | What the scorer checks |
+|---|---|---|
+| dev-001 to dev-003 | Freshness | Dated web evidence appropriate to the question's date |
+| dev-004 to dev-007 | Retrieval | The relevant local passage among distractors |
+| dev-008 to dev-010 | Synthesis | Points supported by distinct source locations |
+| dev-011 to dev-014 | Calculation | Valid calculator work, compatible units and absolute tolerance |
+| dev-015 to dev-017 | Insufficient evidence | Clarification, missing terms or conflicting notices |
+| dev-018 to dev-020 | Recovery | Transient failure, saved-result interruption or checkpoint interruption |
+
+The curator reviewed these fictional inputs for overlap before scoring.
+`benchmarks.development.load_development("dev-001")` reads an input with
+a question, date and snapshots. Give the agent only the question and
+date. Serve snapshot passages through tools. Each source ID represents
+one whole passage. Keep the six development key files in `benchmarks/keys`
+on the scorer side, outside prompts and indexes. The keys contain reviewed
+statements, paraphrases, source links, calculation targets and fault schedules.
+
+### Score one development batch
+
+The evaluator can pipe a UTF-8 JSON object to
+`python -m benchmarks.run_development --score` on standard input. Use
+`split` set to `development` and a `trials` array with exactly one record
+per reviewed ID and distinct run IDs. The input limit is 8 MiB. See
+[the trial schema](benchmarks/observations.py) for the required fields.
+The scorer has no dataset path or final-split switch. The following
+PowerShell example uses the installed environment and a local evaluator
+output file. It does not generate trials.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding UTF8 .\trial-batch.json | .\.venv\Scripts\python.exe -B -m benchmarks.run_development --score
+```
+
+- Record every material claim, citation and tool attempt, including failed
+  calls. Use trusted evaluator observations for permissions, run identity,
+  duration, process restarts and costs. Keep failed workflows in the batch.
+- The scorer matches complete statements and reviewed aliases after
+  normalizing whitespace. A new phrasing needs blinded review. Unknown
+  statements receive no automatic credit. Each cited ID must be a
+  supporting passage collected in the same run.
+- A numerical answer also requires reproducible calculator inputs and
+  output. The scorer converts compatible units before comparing values.
+  A recovery requires the scheduled event on the right attempt. A durable
+  stop must preserve run identity and accounting in a new process without
+  repeating a saved call.
+- The report includes per-case failures and aggregate completion, citation
+  support and coverage, numerical and recovery rates, duplicate calls,
+  attempts, median and nearest-rank p95 latency, and cost. Empty ratios
+  and incomplete timing or cost measurements are reported as `null`.
+
+### Final evaluation boundary
+
+Keep the local `.holdout/` folder, private curator history and final answer
+keys out of development, indexes, prompts and test fixtures. Replace any
+overlapping development material after an independent review. Never edit
+the frozen set in response to development results. This separate command
+checks the public receipt and scoring protocol without opening private cases.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m benchmarks.freeze check-public
 ```
-
-Use `benchmarks.development.load_development("dev-001")` for approved development
-inputs. It reads only `dev-NNN.json` files under `benchmarks/development/` with
-the `development` split and no answer fields. There are no development cases
-yet. The curator must check the proposed development questions and sources for
-overlap before they are used. Replace overlapping development cases. Never
-edit v1 in response to development results.
-
-Keep the local `.holdout/` folder, curator session and answer keys out of
-development, search indexes, prompts and test fixtures. Tests construct
-synthetic records in temporary folders. The real benchmark stays closed until
-the final evaluation.
 
 ### Owner verification
 

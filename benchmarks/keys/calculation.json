@@ -1,0 +1,134 @@
+[
+  {
+    "case_id": "dev-011",
+    "source_family": "larkglass-planetarium",
+    "template": "cue-delay-in-seconds",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "The first bell sounds 8.25 seconds after the comet flash.",
+        "aliases": [
+          "The delay is 8.25 s."
+        ],
+        "sources": [
+          "s011a"
+        ]
+      }
+    ],
+    "calculation": {
+      "arguments": {
+        "operation": "convert",
+        "input": {
+          "value": 8250,
+          "unit": "ms"
+        },
+        "target": "s"
+      },
+      "value": 8.25,
+      "unit": "s",
+      "absolute_tolerance": 0.001
+    }
+  },
+  {
+    "case_id": "dev-012",
+    "source_family": "northspan-kite-fair",
+    "template": "rectangular-face-excluding-hem",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "The front face covers 4.64 square metres.",
+        "aliases": [
+          "The banner face measures 4.64 m^2."
+        ],
+        "sources": [
+          "s012a"
+        ]
+      }
+    ],
+    "calculation": {
+      "arguments": {
+        "operation": "multiply",
+        "input": {
+          "value": 3.2,
+          "unit": "m"
+        },
+        "other": {
+          "value": 145,
+          "unit": "cm"
+        },
+        "target": "m^2"
+      },
+      "value": 4.64,
+      "unit": "m^2",
+      "absolute_tolerance": 0.001
+    }
+  },
+  {
+    "case_id": "dev-013",
+    "source_family": "mossvale-press",
+    "template": "remaining-ink-after-print-run",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Reservoir B retained 8.13 kg of indigo ink.",
+        "aliases": [
+          "The remaining ink weighed 8.13 kilograms."
+        ],
+        "sources": [
+          "s013a"
+        ]
+      }
+    ],
+    "calculation": {
+      "arguments": {
+        "operation": "subtract",
+        "input": {
+          "value": 8.75,
+          "unit": "kg"
+        },
+        "other": {
+          "value": 620,
+          "unit": "g"
+        },
+        "target": "kg"
+      },
+      "value": 8.13,
+      "unit": "kg",
+      "absolute_tolerance": 0.001
+    }
+  },
+  {
+    "case_id": "dev-014",
+    "source_family": "brindlewick-puppet-archive",
+    "template": "replicate-single-wax-tear",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Each original tear mould takes 2.2 mL of melted beeswax.",
+        "aliases": [
+          "Pour 2.2 mL for one replacement tear."
+        ],
+        "sources": [
+          "s014a"
+        ]
+      }
+    ],
+    "calculation": {
+      "arguments": {
+        "operation": "divide",
+        "input": {
+          "value": 39.6,
+          "unit": "mL"
+        },
+        "other": {
+          "value": 18,
+          "unit": "1"
+        },
+        "target": "mL"
+      },
+      "value": 2.2,
+      "unit": "mL",
+      "absolute_tolerance": 0.001
+    }
+  }
+]

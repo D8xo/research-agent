@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-005",
+  "question": "Who takes charge of a lost object found among the seats at Ember Finch Theatre?",
+  "as_of": "2026-04-11",
+  "sources": [
+    {
+      "source_id": "s005a",
+      "kind": "local",
+      "title": "Ember Finch backstage team handbook",
+      "locator": "D005#backstage",
+      "text": "Under the January 2026 rule, the stage manager takes charge of lost objects found in the dressing rooms and in the wings.",
+      "published_on": "2026-01-04",
+      "captured_on": "2026-02-03"
+    },
+    {
+      "source_id": "s005b",
+      "kind": "local",
+      "title": "Ember Finch front of house handbook",
+      "locator": "D005#auditorium",
+      "text": "The September 2025 handbook directs ushers to hand belongings left in the auditorium seating area to the duty steward.",
+      "published_on": "2025-09-02",
+      "captured_on": "2026-01-10"
+    }
+  ]
+}

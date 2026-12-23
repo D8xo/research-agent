@@ -1,0 +1,53 @@
+[
+  {
+    "case_id": "dev-001",
+    "source_family": "moonrush-ferry-notices",
+    "template": "boarding-location-on-travel-date",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Foot passengers board at Copper Jetty.",
+        "aliases": [
+          "Use Copper Jetty for pedestrian boarding."
+        ],
+        "sources": [
+          "s001b"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "dev-002",
+    "source_family": "brindle-lantern-entries",
+    "template": "submission-format-after-rule-change",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Festival previews must be in WebM format.",
+        "aliases": [
+          "Brindle Lantern requires WebM previews."
+        ],
+        "sources": [
+          "s002a"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "dev-003",
+    "source_family": "northglass-arts-bulletins",
+    "template": "public-access-restoration",
+    "outcome": "answer",
+    "points": [
+      {
+        "text": "Yes, the mural walk reopened on 11 June 2026.",
+        "aliases": [
+          "Visitors could return to the mural walk from June 11, 2026."
+        ],
+        "sources": [
+          "s003b"
+        ]
+      }
+    ]
+  }
+]

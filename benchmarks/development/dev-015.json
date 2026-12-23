@@ -1,0 +1,17 @@
+{
+  "split": "development",
+  "case_id": "dev-015",
+  "question": "What is the entry deadline for my Cloudwick Lantern Parade submission?",
+  "as_of": "2026-03-03",
+  "sources": [
+    {
+      "source_id": "s015a",
+      "kind": "local",
+      "title": "Cloudwick Lantern Parade, 2026 entry form",
+      "locator": "D015#classes",
+      "text": "Choose one entry class before submitting the form. Handheld lantern entries close on 12 March 2026. Wheeled float entries close on 20 March 2026. A team may submit an entry in either class.",
+      "published_on": "2026-02-10",
+      "captured_on": "2026-03-03"
+    }
+  ]
+}

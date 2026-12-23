@@ -1,0 +1,61 @@
+[
+  {
+    "case_id": "dev-015",
+    "source_family": "cloudwick-parade",
+    "template": "clarify-unspecified-parade-class",
+    "outcome": "clarify",
+    "points": [
+      {
+        "text": "Are you entering a handheld lantern or a wheeled float?",
+        "aliases": [
+          "Which entry class are you submitting, handheld lantern or wheeled float?"
+        ],
+        "sources": []
+      }
+    ]
+  },
+  {
+    "case_id": "dev-016",
+    "source_family": "thistlebraid-equipment",
+    "template": "distinguish-missing-rental-terms-from-ticket-policy",
+    "outcome": "abstain",
+    "points": [
+      {
+        "text": "I cannot determine whether the recorder fee is refundable because the separate rental agreement is missing.",
+        "aliases": [
+          "The rental agreement is unavailable, so I cannot confirm a refund for the recorder."
+        ],
+        "sources": [
+          "s016a"
+        ]
+      },
+      {
+        "text": "The published ticket refund policy covers audience admission only.",
+        "aliases": [
+          "The ticket cancellation terms apply only to admission."
+        ],
+        "sources": [
+          "s016b"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "dev-017",
+    "source_family": "orrisdown-toy-fair",
+    "template": "abstain-on-conflicting-gate-assignments",
+    "outcome": "abstain",
+    "points": [
+      {
+        "text": "I cannot confirm the unloading gate because the circular says Gate Moss and the arrivals page says Gate Reed.",
+        "aliases": [
+          "The circular names Gate Moss but the arrivals page names Gate Reed, so the unloading gate is unresolved."
+        ],
+        "sources": [
+          "s017a",
+          "s017b"
+        ]
+      }
+    ]
+  }
+]

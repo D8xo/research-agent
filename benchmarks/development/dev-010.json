@@ -1,0 +1,26 @@
+{
+  "split": "development",
+  "case_id": "dev-010",
+  "question": "At the preview of Brassjaw's Lullaby, the animatronic crocodile sounded a low bell on the sparrow cue. Trace the wrong note to the tuning error recorded before curtain.",
+  "as_of": "2026-10-20",
+  "sources": [
+    {
+      "source_id": "s010c",
+      "kind": "local",
+      "title": "Brassjaw's Lullaby, preview call sheet",
+      "locator": "D110#sparrow",
+      "text": "The sparrow cue strikes the silver tooth. During the last tuning pass the crew fitted the silver tooth with a round cam instead of the slotted cam specified on the score. The copper tooth retained its original cam.",
+      "published_on": "2026-10-19",
+      "captured_on": "2026-10-20"
+    },
+    {
+      "source_id": "s010d",
+      "kind": "web",
+      "title": "Wispgear Puppet Foundry, tooth bell mechanism",
+      "locator": "https://wispgear.example/stagecraft/tooth-bells",
+      "text": "Our crocodile jaws select a bell by cam profile. A round cam releases the low bell hammer, while a slotted cam releases the high bell hammer. The tooth colour helps the puppeteer locate the striker and has no effect on pitch.",
+      "published_on": "2026-08-15",
+      "captured_on": "2026-10-20"
+    }
+  ]
+}
