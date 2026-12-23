@@ -81,6 +81,8 @@ def test_answer_cites_observed_passages_and_survives_json_without_tool_replay(
     (("tool_history", 2, "action", "arguments", "query"), "Other tariff"),
     (("tool_history", 3, "step"), 4),
     (("tool_history",), []),
+    (("budget", "active_seconds"), -1),
+    (("trace", 1, "attempt"), 2),
     (("calculations", 0, "formula"), "1 + 1 = 20 kWh"),
     (("calculations", 0, "inputs", 1, "unit"), "s"),
     (("calculations", 1, "result", "value"), 30),
@@ -230,7 +232,9 @@ def test_graph_refuses_corrupt_tool_outputs(monkeypatch, failure):
         assert result["tool_history"][-1]["outcome"] == "failed"
         assert "private-marker" not in json.dumps(result)
     else:
-        assert result["step_count"] == 11
+        # Reject the altered product before the final decision can consume it.
+        assert result["step_count"] == 10 and len(result["calculations"]) == 1
+        assert result["tool_history"][-1]["outcome"] == "failed"
 
 
 @pytest.mark.parametrize("text", [

@@ -4,10 +4,11 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import MappingProxyType
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-from ._samples import Text, parse_sample, read_sample
+from ._samples import Text, Title, parse_sample, read_sample
 from .contracts import (
     DocumentAccess,
     GetDocument,
@@ -29,12 +30,12 @@ class Section(BaseModel):
 class Document(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     document_id: Identifier
-    title: Text
+    title: Title
     published_at: date
-    sections: tuple[Section, ...] = Field(min_length=1)
+    sections: tuple[Section, ...] = Field(min_length=1, max_length=64)
 
 
-_COLLECTION = TypeAdapter(tuple[Document, ...])
+_COLLECTION = TypeAdapter(Annotated[tuple[Document, ...], Field(max_length=1024)])
 
 
 class DocumentRegistry:
@@ -48,6 +49,9 @@ class DocumentRegistry:
 
         if not documents:
             raise ValueError("Empty document collection.")
+        # The index repeats each document title once per section.
+        if sum(len(doc.sections) for doc in documents) > 4096:
+            raise ValueError("Too many sections in the document collection.")
 
         by_id = {}
         access = {}

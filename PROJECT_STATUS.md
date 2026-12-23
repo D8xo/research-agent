@@ -2,11 +2,43 @@
 
 ## Current checkpoint
 
-- **Task 14** implemented and verified on 2026-12-23. Owner review is pending.
-- **Progress** is 16 of 26 tasks implemented, with 10 remaining including Task 16A.
-- **Stopping point** is the offline PowerShell CLI with saved runs, controlled pauses, recovery, clarification and trace inspection.
-- **Next proposed task** is 15, hardening tool and document handling against malicious inputs and budget bypasses. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 14. Keep the frozen benchmark closed during development.
+- **Task 15** implemented and verified on 2026-12-23. Owner review is pending.
+- **Progress** is 17 of 26 tasks implemented, with 9 remaining including Task 16A.
+- **Stopping point** is offline validation of untrusted content, actions, tool responses and saved budgets.
+- **Next proposed task** is 16, building the scorer and 20 development workflows. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 15. The frozen benchmark stays closed.
+
+## Task 15 record
+
+| File | Work |
+|---|---|
+| `research_agent/_samples.py`, `research_agent/documents.py`, `research_agent/web_search.py` | Bounded input bytes, text and collection sizes. Rejected unsafe control characters while keeping ordinary passage text intact. |
+| `research_agent/contracts.py` | Checked action structure before conversions or control decisions. Revalidated typed requests and current document permissions. |
+| `research_agent/graph.py`, `research_agent/citations.py` | Checked tool routes, local sources, recorded result windows and arithmetic before publishing any result to the next decision. |
+| `research_agent/limits.py`, `research_agent/persistence.py` | Checked budget counters before admission and reconciled saved attempts, step order and elapsed time before continuation. |
+| `tests/test_action_guards.py`, `tests/test_budget_guards.py`, `tests/test_resume_guards.py` | Tested disallowed requests, invalid counters, edited history, lost charges and restored runs. |
+| `tests/test_sample_guards.py`, `tests/test_untrusted_evidence.py`, `tests/test_tool_results.py` | Tested sample bounds, embedded instructions, attempted state changes, forged passages and altered calculations. |
+| `tests/test_citations.py`, `tests/test_graph.py` | Covered invalid saved answers, earlier rejection of changed arithmetic and the distinction between a genuine missing rate and an altered response. |
+| `README.md`, `PROJECT_STATUS.md` | Documented the checks, offline input limits, test results and stopping point. |
+
+The application controls the four tools and approved sources. An instruction in a passage is evidence text. A copied proposal must still satisfy the tool contract. The graph compares the entire recorded web response and requested document sections with the approved data. Calculations are checked before reuse and again during final verification. Invalid output stops the run without passing the disputed result to another planner turn.
+
+SQLite recovery rejects inconsistent counters before dispatch. Legacy runs can lack earlier trace events. Only the recorded part of the trace can be checked. Python callbacks and the database file must still be trusted. These checks do not sandbox arbitrary code, guarantee that a source is accurate or prevent every coordinated change to local data.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_action_guards.py tests/test_budget_guards.py tests/test_resume_guards.py tests/test_sample_guards.py tests/test_tool_results.py tests/test_untrusted_evidence.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- All 82 tests in the six new modules and all 607 tests in the full offline suite passed. Two more saved-answer checks were added to the existing citation tests. The guard recorded zero attempts to access the network, protected benchmark or real model assets.
+- Tests rejected unknown tools, hidden fields, invalid paths, forged permissions and altered results. An altered final cost now stops at step 10 before the last decision. A false energy result never became an input to the cost calculation.
+- An independent SQLite check used three synthetic passages with embedded instructions. After a pause and resume, the eight-hour workshop run returned a verified 3 USD with 11 steps and five tool calls. The marker appeared only in the evidence.
+- A second synthetic thread in the same file stored the correct number of attempts against the wrong request. Reopening rejected that thread before another dispatch. The first run was unchanged. SQLite integrity passed and the temporary database was removed.
+- No installation, live search, model inference or held-out evaluation was performed. Task 16 has not started.
 
 ## Task 14 record
 
@@ -495,7 +527,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 14, including 02A and 08A, are implemented. Tasks 15 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 15, including 02A and 08A, are implemented. Tasks 16 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

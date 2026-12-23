@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from ._samples import Text, parse_sample, read_sample
+from ._samples import Text, Title, parse_sample, read_sample
 from .contracts import Identifier, InvalidToolCall, SearchArgs, WebSearch, validate_tool_action
 from .limits import WEB_TIMEOUT_SECONDS
 from .state import Evidence
@@ -35,7 +35,7 @@ class _Source(_Record):
     source_id: Identifier
     # Retain the original URL, excluding credentials and ambiguous separators.
     url: str = Field(pattern=r"^https?://[^/?#@\s\\]+(?:[/?#][^\s\\]*)?$")
-    title: Text
+    title: Title
     text: Text
     published_at: date | None
     retrieved_at: str = Field(
@@ -71,8 +71,8 @@ class _Response(_Record):
 
 
 class _Recordings(_Record):
-    sources: tuple[_Source, ...]
-    responses: tuple[_Response, ...] = Field(min_length=1)
+    sources: tuple[_Source, ...] = Field(max_length=4096)
+    responses: tuple[_Response, ...] = Field(min_length=1, max_length=4096)
 
 
 _RECORDINGS = TypeAdapter(_Recordings)

@@ -63,11 +63,13 @@ def new_passages(existing: list[Evidence], incoming: list[Evidence]) -> list[Evi
     return additions
 
 
-def calculation_record(raw: object) -> Calculation:
-    """Validate the result shape before the planner can reuse a quantity."""
+def calculation_record(raw: object, request: Calculate) -> Calculation:
+    """Check the complete computation before the planner can reuse a quantity."""
     try:
         record = _CALCULATION.validate_python(raw, strict=True)
-        if record != raw or not isfinite(record["result"]["value"]):
+        if record != raw or not isfinite(record["result"]["value"]) or (
+            record != evaluate(request.arguments)
+        ):
             raise ValueError
     except (ValueError, ArithmeticError):
         raise VerificationError("Invalid calculation record.") from None
@@ -88,6 +90,37 @@ def _matches_local(
         row == section_evidence(doc, section, retrieved_at=row["retrieved_at"])
         for section in doc.sections if section.section_id == row["section"]
     )
+
+
+def collect_passages(
+    existing: list[Evidence], incoming: list[Evidence], request: ToolRequest,
+    registry: DocumentRegistry, provider: RecordedWebSearch,
+) -> list[Evidence]:
+    """Check this entire tool response before exposing any part of it to the planner."""
+    if isinstance(request, GetDocument):
+        args = request.arguments
+        doc = registry.documents[args.document_id]
+        expected = [args.section_id] if args.section_id else [s.section_id for s in doc.sections]
+        if len(incoming) != len(expected):
+            raise VerificationError("Incomplete document lookup.")
+    elif isinstance(request, (VectorSearch, WebSearch)):
+        if len(incoming) > request.arguments.limit:
+            raise VerificationError("Search result exceeded its limit.")
+    else:
+        raise VerificationError("Expected a retrieval request.")
+
+    additions = new_passages(existing, incoming)
+    if isinstance(request, WebSearch):
+        valid = provider.matches_response(request.arguments, incoming)
+    else:
+        valid = all(_matches_local(row, request, registry) for row in incoming)
+        if isinstance(request, GetDocument):
+            valid = valid and [row["section"] for row in incoming] == expected
+        else:
+            valid = valid and len({row["evidence_id"] for row in incoming}) == len(incoming)
+    if not valid:
+        raise VerificationError("Tool results do not match the approved sources.")
+    return additions
 
 
 def _check_records(

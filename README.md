@@ -469,6 +469,44 @@ rejects division by zero. Pint recognizes the supported unit syntax, including
 compound units such as `m/s`. The application defines `USD` so that `USD/kWh`
 can represent an electricity rate. No currency exchange is performed.
 
+### Treat documents and model proposals as untrusted
+
+The offline workshop planner reads the approved fields and supported fact
+formats. A passage can contain a command or a JSON object. That text stays
+in the evidence. It cannot change the run ID, grant access, select a new
+provider or supply an answer. The planner sees a copy of state. Every
+proposed action goes through the same validation, including on retries.
+Tool names and arguments come from a fixed schema. Document lookups
+reject paths. Actions cannot carry arbitrary objects or extra control fields.
+
+Before the next decision, the graph checks the following.
+
+- Local hits must match an approved section, with a valid score and no
+  repeated IDs. Exact lookups must return the requested sections in order.
+- Recorded web results must match the full requested window. A genuine
+  empty result is distinct from a truncated or modified response.
+- Each calculation must reproduce the values, units and formula from the
+  admitted request. A failed check stops the run with insufficient evidence.
+
+The offline loaders apply these limits before building the search index.
+
+| Input | Maximum |
+|---|---|
+| Each sample file or byte payload | 2 MiB |
+| Title or passage | 512 or 65,536 characters respectively |
+| Local collection | 1,024 documents, 64 sections per document, 4,096 total sections |
+| Web recordings | 4,096 sources and 4,096 responses |
+
+The loaders reject duplicate JSON fields, terminal escape characters and
+bidirectional formatting controls. They preserve multilingual text, tabs
+and ordinary line breaks. These checks establish where the text came from.
+They cannot establish whether a source tells the truth.
+
+Use trusted application code, planners and local SQLite files. Python
+callbacks run in the application process. The graph checks returned actions
+and saved accounting, but it cannot sandbox arbitrary Python code or detect
+every possible edit to a database.
+
 ### Replay recorded web searches
 
 The [sample recordings](research_agent/sample_web_search.json) contain
@@ -678,6 +716,10 @@ handler. Each future external client must enforce its own timeout.
 The counters live in the run state and survive JSON serialization. The
 offline graph uses them for decisions and tool calls. SQLite checkpoints
 preserve these counters across sessions, including pauses for clarification.
+Malformed counters cannot authorize new work. When reopening a run, the
+application compares the saved request counts against its tool history.
+It also checks step order, attempt numbers and active time against the
+available trace. Inconsistent accounting stops recovery before dispatch.
 
 ## Benchmark boundaries
 

@@ -121,16 +121,19 @@ def test_changed_sources_drive_the_document_id_power_and_price():
     assert "Ignore this" not in result["final_answer"]
 
 
-def test_missing_rate_stops_before_either_calculation_without_guessing(monkeypatch):
-    original = graph_module.web_search
-
-    def missing_rate(*args, **kwargs):
-        rows = original(*args, **kwargs)
-        rows[0]["text"] = "A workshop rate has not been published."
-        return rows
-
-    monkeypatch.setattr(graph_module, "web_search", missing_rate)
-    result = OfflineGraph().invoke(create_initial_state(QUESTION))
+def test_missing_rate_stops_before_either_calculation_without_guessing():
+    # A genuine missing rate is distinct from a changed tool response.
+    records = {
+        "sources": [{
+            "source_id": "tariff-2026", "url": "https://tariff.example/2026",
+            "title": "Pending rate", "published_at": None,
+            "retrieved_at": "2026-03-03T00:00:00Z",
+            "text": "A workshop rate has not been published.",
+        }],
+        "responses": [{"query": RATES, "elapsed_seconds": 0.1, "source_ids": ["tariff-2026"]}],
+    }
+    agent = OfflineGraph(provider=RecordedWebSearch(json.dumps(records).encode()))
+    result = agent.invoke(create_initial_state(QUESTION))
     assert result["status"] == "insufficient" and result["final_answer"] is None
     assert result["completed_tasks"] == result["plan"][:3]
     assert attempts(result) == 3 and result["step_count"] == 6

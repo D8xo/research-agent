@@ -137,12 +137,40 @@ class Calculate(_ToolCall):
 
 type ToolRequest = WebSearch | VectorSearch | GetDocument | Calculate
 _REQUEST = TypeAdapter(Annotated[ToolRequest, Field(discriminator="tool")])
+_MODELS = (
+    WebSearch, VectorSearch, GetDocument, Calculate,
+    SearchArgs, DocumentArgs, CalculationArgs, QuantityArgs,
+)
+
+
+def _check_shape(value: object, depth: int = 0) -> None:
+    """Check plain data before comparing decisions or invoking any converters."""
+    # A validated request may be passed back to a tool. Inspect nested fields
+    # too, since Pydantic's model_copy(update=...) can skip validation.
+    if any(type(value) is model for model in _MODELS):
+        value = vars(value)
+    # The widest object is a binary calculation, and only quantities nest
+    # below arguments. This also bounds work on cyclic and oversized proposals.
+    if depth > 2 or type(value) is not dict or len(value) > 4:
+        raise InvalidToolCall("Invalid action structure.")
+    for key, item in value.items():
+        if type(key) is not str or len(key) > 32 or not key.isprintable():
+            raise InvalidToolCall("Invalid action field.")
+        if type(item) is str:
+            if len(item) > 500 or not item.isprintable():
+                raise InvalidToolCall("Invalid action text.")
+        elif type(item) is int:
+            if item.bit_length() > 1024:
+                raise InvalidToolCall("Number outside the supported range.")
+        elif item is not None and type(item) is not float:
+            _check_shape(item, depth + 1)
 
 
 def validate_tool_action(
     action: object, *, documents: DocumentAccess | None = None
 ) -> ToolRequest:
     """Use the application's document permissions, never a model-supplied catalog."""
+    _check_shape(action)
     try:
         request = _REQUEST.validate_python(action, strict=True)
     except ValidationError as error:
@@ -162,7 +190,10 @@ def validate_tool_action(
 
 def validate_action(action: object, *, documents: DocumentAccess | None = None) -> Action:
     """Admit exactly one decision and retain only normalized, JSON-compatible fields."""
-    if isinstance(action, dict):
+    # A control decision has at most two fields. Tool validation below
+    # performs the same shape check for all other proposals.
+    if type(action) is dict and len(action) <= 2:
+        _check_shape(action)
         if action == {"kind": "finish"}:
             return FinishAction(kind="finish")
         if action.get("kind") == "clarify":

@@ -8,11 +8,11 @@ from uuid import UUID
 
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter
 
 from .documents import DocumentRegistry
 from .graph import OfflineGraph
-from .limits import MAX_TOOL_ATTEMPTS
+from .limits import MAX_TOOL_ATTEMPTS, LimitReached, validate_saved_budget
 from .offline import WORKSHOP_PLANNER, Planner
 from .state import ResearchState, create_initial_state
 from .web_search import RecordedWebSearch
@@ -137,7 +137,8 @@ class SqliteRuns:
             raw = {**raw, "trace": []}
         try:
             state = _STATE.validate_python(raw, strict=True)
-        except ValidationError:
+            validate_saved_budget(state, self._graph()._registry.access)
+        except (ValueError, LimitReached, ArithmeticError):
             raise ValueError("Invalid saved research state.") from None
         if state != raw or state["run_id"] != run_id:
             raise ValueError("The saved state does not match this run.")

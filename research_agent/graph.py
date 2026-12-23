@@ -12,12 +12,13 @@ from langsmith import tracing_context
 from .calculator import calculate
 from .citations import (
     ConflictingEvidence, VerificationError, calculation_record, check_tariff_results,
-    checked_answer, new_passages,
+    checked_answer, collect_passages,
 )
-from .contracts import Calculate, InvalidToolCall, WebSearch, validate_action
+from .contracts import Calculate, InvalidToolCall, VectorSearch, WebSearch, validate_action
 from .documents import DocumentRegistry, get_document, load_sample_registry
 from .limits import (
-    MAX_NO_PROGRESS, MAX_STEPS, LimitReached, Step, run_step, web_retry_stop, web_timeout_error,
+    MAX_NO_PROGRESS, MAX_STEPS, LimitReached, Step, run_step, validate_budget,
+    validate_saved_budget, web_retry_stop, web_timeout_error,
 )
 from .offline import WORKSHOP_PLANNER, Planner
 from .state import (
@@ -154,10 +155,23 @@ class OfflineGraph:
         self._registry = registry if registry is not None else load_sample_registry()
         index = TfidfIndex(self._registry)
         self._provider = provider if provider is not None else load_sample_web_search()
+
+        def search_local(step: Step) -> list[Evidence]:
+            if not isinstance(step.request, VectorSearch):
+                raise InvalidToolCall("Expected a local search.")
+            hits = vector_search(step.request, index=index)
+            if type(hits) is not list or len(hits) > step.request.arguments.limit:
+                raise VerificationError("Invalid search result window.")
+            for hit in hits:
+                if (
+                    type(hit) is not dict or hit.keys() != {"score", "evidence"}
+                    or type(hit["score"]) not in (int, float) or not 0 < hit["score"] <= 1
+                ):
+                    raise VerificationError("Invalid search hit.")
+            return [hit["evidence"] for hit in hits]
+
         handlers: dict[ToolName, Handler] = {
-            "vector_search": lambda step: [
-                hit["evidence"] for hit in vector_search(step.request, index=index)
-            ],
+            "vector_search": search_local,
             "get_document": lambda step: get_document(step.request, registry=self._registry),
             "web_search": lambda step: web_search(
                 step.request, provider=self._provider, timeout_seconds=step.timeout_seconds
@@ -171,7 +185,7 @@ class OfflineGraph:
         builder.add_node("clarify", _clarify)
         builder.add_node("finish", _finish)
         for name, handler in handlers.items():
-            builder.add_node(name, _traced(name, self._tool_node(handler)))
+            builder.add_node(name, _traced(name, self._tool_node(name, handler)))
             routes = ["decide", END]
             if name == "web_search":
                 routes.append("web_search")
@@ -200,6 +214,11 @@ class OfflineGraph:
     ) -> ResearchState:
         if state["status"] != "running":
             return deepcopy(state)
+        # Malformed caller state must never become a persisted input checkpoint.
+        try:
+            validate_budget(state)
+        except LimitReached:
+            raise ValueError("Invalid run budget.") from None
 
         def execute() -> ResearchState:
             with tracing_context(enabled=False, parent=False):
@@ -239,7 +258,8 @@ class OfflineGraph:
         """Recheck a completed, cited answer without running a planner or any tools."""
         try:
             answer, citations = checked_answer(state, self._planner, self._registry, self._provider)
-        except VerificationError:
+            validate_saved_budget(state, self._registry.access)
+        except (ValueError, LimitReached, ArithmeticError):
             return False
         return (
             state["status"] == "completed"
@@ -258,7 +278,11 @@ class OfflineGraph:
             with run_step(work) as step:
                 if not work["plan"]:
                     work["plan"] = list(self._planner.tasks)
-                proposal = self._planner.decide(deepcopy(work))
+                try:
+                    proposal = self._planner.decide(deepcopy(work))
+                except LimitReached:
+                    # Only the admission guard may supply a budget stop message.
+                    raise InvalidToolCall("Invalid planner response.") from None
                 action = validate_action(proposal, documents=self._registry.access)
                 if action["kind"] == "tool" and len(work["completed_tasks"]) >= len(work["plan"]):
                     raise InvalidToolCall("There are no remaining tasks.")
@@ -281,11 +305,15 @@ class OfflineGraph:
         work["next_action"] = action
         return work
 
-    def _tool_node(self, handler: Handler) -> StepNode:
+    def _tool_node(self, name: ToolName, handler: Handler) -> StepNode:
         def execute(state: ResearchState) -> ResearchState:
             work = deepcopy(state)
             action = work["next_action"]
-            assert action is not None and action["kind"] == "tool"
+            if (
+                not action or action.get("kind") != "tool" or action.get("tool") != name
+                or len(work["completed_tasks"]) >= len(work["plan"])
+            ):
+                return _fail(work, InvalidToolCall("Unexpected tool route."))
             new_evidence: list[Evidence] = []
             issue = None
             step = None
@@ -297,10 +325,12 @@ class OfflineGraph:
                     work["tool_history"].append(attempt)
                     result = handler(step)
                     if isinstance(step.request, Calculate):
-                        result = calculation_record(result)
+                        result = calculation_record(result, step.request)
                         step.made_progress = result not in work["calculations"]
-                    elif isinstance(result, list):
-                        new_evidence = new_passages(work["evidence"], result)
+                    elif type(result) is list and step.request is not None:
+                        new_evidence = collect_passages(
+                            work["evidence"], result, step.request, self._registry, self._provider
+                        )
                         step.made_progress = bool(new_evidence)
                         if result and self._planner.answer_kind == "workshop_cost":
                             issue = workshop_issue(
