@@ -792,6 +792,27 @@ Get-Content -Raw -Encoding UTF8 .\trial-batch.json | .\.venv\Scripts\python.exe 
   attempts, median and nearest-rank p95 latency, and cost. Empty ratios
   and incomplete timing or cost measurements are reported as `null`.
 
+### Compare local retrieval on development questions
+
+**TF-IDF remains the default.** Both methods found the required local
+passage in the first three results for all 12 eligible questions. The
+MiniLM encoder improved the first result on one question. That fell short
+of the required two, and running the encoder per query exceeded the
+latency budget. This comparison measures local evidence availability.
+It does not measure complete answers or use the sealed benchmark.
+
+To reproduce it on Windows x64, run the setup once to download missing
+CPU assets. It adds about 45 MiB to an existing local model installation.
+The comparison itself runs offline. Neither command changes the agent.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.embedding_setup
+.\.venv\Scripts\python.exe -B -m benchmarks.compare_retrieval
+```
+
+See the [decision rule, measurements and setup costs](benchmarks/RETRIEVAL.md)
+for the input fingerprint, matched ranking checks and timing limitations.
+
 ### Final evaluation boundary
 
 Keep the local `.holdout/` folder, private curator history and final answer

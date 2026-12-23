@@ -1,4 +1,4 @@
-"""Opt-in, pinned Windows CPU assets for the local model compatibility check."""
+"""Pinned Windows CPU runtime, shared setup helpers and opt-in Qwen assets."""
 
 import hashlib
 import json
@@ -76,24 +76,35 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def verify_installation() -> None:
-    """Verify all local executable files and the model before starting a process."""
+def verify_runtime() -> None:
+    """Check the shared pinned CPU files independently of any model weights."""
     hashes = {
         name: _digest(RUNTIME / name) for _, _, _, files in _PACKAGES for name in files
     }
     actual = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
-    if actual != _RUNTIME_HASH or _digest(MODEL) != _MODEL_HASH:
-        raise ValueError("Local model or runtime checksum mismatch.")
+    if actual != _RUNTIME_HASH:
+        raise ValueError("Local runtime checksum mismatch.")
 
 
-def _fetch(path: Path, size: int, digest: str, *, weight: bool = False) -> None:
+def verify_installation() -> None:
+    """Check Qwen and its CPU runtime before starting a generation process."""
+    verify_runtime()
+    if _digest(MODEL) != _MODEL_HASH:
+        raise ValueError("Local model checksum mismatch.")
+
+
+def _fetch(
+    path: Path, size: int, digest: str, *, weight: bool = False, library: str = "qwen2.5"
+) -> None:
+    if library not in ("qwen2.5", "all-minilm"):
+        raise ValueError("Unexpected model library.")
     if path.exists():
         if _digest(path) != digest:
             raise ValueError("Existing file failed verification. No file was replaced.")
         return
     if weight:
         host = "registry.ollama.ai"
-        url = f"/v2/library/qwen2.5/blobs/sha256:{digest}"
+        url = f"/v2/library/{library}/blobs/sha256:{digest}"
     else:
         host = "conda.anaconda.org"
         url = f"/conda-forge/win-64/{path.name}"
@@ -163,7 +174,7 @@ def _extract(archive: Path, files: tuple[str, ...]) -> None:
         raise ValueError("Runtime archive is missing required files.")
 
 
-def prepare() -> None:
+def _prepare_folders() -> Path:
     if os.name != "nt" or not _BASE.parent.is_dir():
         raise RuntimeError("Use the project's Windows x64 environment.")
     archives = _BASE / "archives"
@@ -171,12 +182,23 @@ def prepare() -> None:
         if folder.resolve() != folder:
             raise ValueError("Expected ordinary workspace folders.")
         folder.mkdir(exist_ok=True)
-    _fetch(_BASE / "QWEN-LICENSE.txt", 11343, _LICENSE_HASH, weight=True)
-    _fetch(MODEL, 397807936, _MODEL_HASH, weight=True)
+    return archives
+
+
+def _prepare_runtime(archives: Path, *, embeddings: bool = False) -> None:
     for name, size, digest, files in _PACKAGES:
         path = archives / name
         _fetch(path, size, digest)
+        if embeddings and "llama-cli.exe" in files:
+            files = (*files, "llama-embedding.exe")
         _extract(path, files)
+
+
+def prepare() -> None:
+    archives = _prepare_folders()
+    _fetch(_BASE / "QWEN-LICENSE.txt", 11343, _LICENSE_HASH, weight=True)
+    _fetch(MODEL, 397807936, _MODEL_HASH, weight=True)
+    _prepare_runtime(archives)
     verify_installation()
 
 

@@ -2,11 +2,41 @@
 
 ## Current checkpoint
 
-- **Task 16** implemented and verified on 2026-12-23. Owner review is pending.
-- **Progress** is 18 of 26 tasks implemented, with 8 remaining including Task 16A.
-- **Stopping point** is the development scorer and 20 reviewed offline workflows. The agent configurations have not been benchmarked.
-- **Next proposed task** is 16A, comparing TF-IDF with semantic embeddings on development data. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 16. Live services, downloaded embeddings and the sealed benchmark were not needed.
+- **Task 16A** implemented and verified on 2026-12-23. Owner review is pending.
+- **Progress** is 19 of 26 tasks implemented, with 7 remaining.
+- **Stopping point** is the paired development retrieval study. TF-IDF stays in the agent. The three agent configurations have not been compared.
+- **Next proposed task** is 17, comparing fixed-plan, adaptive and persistent adaptive agents under matched conditions. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 16A. The sealed benchmark remains closed.
+
+## Task 16A record
+
+| File | Work |
+|---|---|
+| `benchmarks/RETRIEVAL.md` | Defined thresholds before ranking and recorded the paired development results, input fingerprint and measurement limits. |
+| `research_agent/model_setup.py`, `benchmarks/embedding_setup.py` | Shared the pinned Windows CPU runtime and added opt-in, checksum-verified MiniLM setup independent of Qwen weights. |
+| `benchmarks/minilm.py`, `benchmarks/retrievers.py` | Ran the local embedding executable with offline, timeout and validation controls. Matched production search text, positive cosine scoring, evidence construction, ordering and result limits. |
+| `benchmarks/retrieval_cases.py`, `benchmarks/retrieval_metrics.py`, `benchmarks/compare_retrieval.py` | Built date-filtered local snapshots, separated labels from retrieval, checked stable rankings and reported quality, resource use and the decision in JSON. |
+| `tests/test_embedding_setup.py`, `tests/test_minilm.py`, `tests/test_retrievers.py`, `tests/test_retrieval_cases.py`, `tests/test_retrieval_metrics.py`, `tests/test_compare_retrieval.py` | Added 83 offline checks covering assets, subprocess safety, paired inputs, scoring, resource limits, unstable results and unsupported dataset options. |
+| `README.md`, `PROJECT_STATUS.md` | Recorded reproduction commands, results, limitations and review checkpoint. |
+
+**Decision** is to keep TF-IDF. The 12 eligible questions used the same 4 to 20 date-eligible passages per pair. At rank 1, TF-IDF supported 10/12 and MiniLM 11/12. A gain of one question or 8.3 percentage points fell below the required two questions and ten points. Both supported 12/12 at rank 3. These figures cover required local evidence only. Five questions need web evidence as well.
+
+The final timed run measured p95 query latency of 8.18 ms for TF-IDF and 2,754.46 ms for MiniLM including process startup. The latter exceeded the 500 ms limit. The numeric indexes peaked at 14,432 and 30,720 bytes. MiniLM's largest encoder process working set was 74,399,744 bytes. The pinned model, license and embedding executable added 47,195,005 bytes under `.venv\local-llm`. Setup fetched only model assets from the Ollama registry and its storage service and reused the local CPU archive. Neither retriever incurred API charges.
+
+### Verification
+
+Run from the workspace root in PowerShell. The local assets are already installed. See [the comparison record](benchmarks/RETRIEVAL.md) for setup on another machine, timing variation and the complete resource table.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.compare_retrieval
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_model_setup.py tests/test_embedding_setup.py tests/test_minilm.py tests/test_retrievers.py tests/test_retrieval_cases.py tests/test_retrieval_metrics.py tests/test_compare_retrieval.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- All 91 focused tests and 798 full-suite tests passed. The test guard saw no attempts to access the network, real model assets or protected evaluation files.
+- The real offline CPU comparison ran twice. After matching evidence creation in both timers, every ranked ID, the input fingerprint and the decision matched the first run. An independent check reconstructed date eligibility and required ranks from the development snapshots and keys.
+- Repeating setup with networking blocked verified the installed files without downloads. Standard agent behavior and configuration remain unchanged.
+- No final inputs, sealed keys, manifest, live search, language generation, resident encoder or end-to-end workflow comparison were used.
 
 ## Task 16 record
 
@@ -559,7 +589,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 16, including 02A and 08A, are implemented. Task 16A and Tasks 17 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 16A, including 02A and 08A, are implemented. Tasks 17 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
