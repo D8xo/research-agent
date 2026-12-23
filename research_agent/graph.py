@@ -20,12 +20,16 @@ from .limits import (
     MAX_NO_PROGRESS, MAX_STEPS, LimitReached, Step, run_step, web_retry_stop, web_timeout_error,
 )
 from .offline import WORKSHOP_PLANNER, Planner
-from .state import Calculation, Evidence, ResearchState, ToolAttempt
+from .state import (
+    Calculation, Evidence, ResearchState, ToolAttempt, ToolName, TraceEvent, TraceNode,
+    TraceOutcome,
+)
 from .uncertainty import workshop_issue
 from .vector_search import TfidfIndex, vector_search
 from .web_search import MissingRecording, RecordedWebSearch, load_sample_web_search, web_search
 
 type Handler = Callable[[Step], list[Evidence] | Calculation]
+type StepNode = Callable[[ResearchState], ResearchState]
 _EXPECTED_ERRORS = (
     InvalidToolCall, LimitReached, MissingRecording, TimeoutError, VerificationError,
 )
@@ -80,13 +84,59 @@ def _clarify(state: ResearchState) -> dict:
     }
 
 
+def _plan_complete(state: ResearchState) -> bool:
+    return bool(state["plan"]) and state["completed_tasks"] == state["plan"]
+
+
 def _finish(state: ResearchState) -> dict:
-    complete = bool(state["plan"]) and state["completed_tasks"] == state["plan"]
+    complete = _plan_complete(state)
     return {
         "status": "completed" if complete else "insufficient",
         "stop_reason": None if complete else "The available evidence did not complete the plan.",
         "next_action": None,
     }
+
+
+def _transition(node: TraceNode, state: ResearchState) -> tuple[TraceOutcome, TraceNode | None]:
+    """Describe the validated route without retaining the proposal or any free text."""
+    status = state["status"]
+    if status in ("failed", "insufficient"):
+        return status, None
+    action = state["next_action"]
+    if node != "decide":
+        if action is not None:
+            return "retry", "web_search"
+        return "succeeded", "decide"
+    if action is None:
+        return "failed", None
+    if action["kind"] == "tool":
+        return "selected", action["tool"]
+    if action["kind"] == "clarify":
+        return "waiting", None
+    return ("completed" if _plan_complete(state) else "insufficient"), None
+
+
+def _traced(node: TraceNode, run: StepNode) -> StepNode:
+    def execute(state: ResearchState) -> ResearchState:
+        # Native resume can deliver an older checkpoint directly to the node.
+        if "trace" not in state:
+            state = {**state, "trace": []}
+        result = run(state)
+        if result["step_count"] == state["step_count"]:
+            return result  # Admission stopped before the step began.
+
+        outcome, next_node = _transition(node, result)
+        attempts = len(result["tool_history"])
+        elapsed = result["budget"]["active_seconds"] - state["budget"]["active_seconds"]
+        # Commit the event with the step's output, including pending SQLite writes.
+        result["trace"].append(TraceEvent(
+            step=result["step_count"], node=node, next_node=next_node, outcome=outcome,
+            attempt=attempts if attempts > len(state["tool_history"]) else None,
+            duration_seconds=elapsed,
+        ))
+        return result
+
+    return execute
 
 
 class OfflineGraph:
@@ -104,7 +154,7 @@ class OfflineGraph:
         self._registry = registry if registry is not None else load_sample_registry()
         index = TfidfIndex(self._registry)
         self._provider = provider if provider is not None else load_sample_web_search()
-        handlers: dict[str, Handler] = {
+        handlers: dict[ToolName, Handler] = {
             "vector_search": lambda step: [
                 hit["evidence"] for hit in vector_search(step.request, index=index)
             ],
@@ -116,11 +166,11 @@ class OfflineGraph:
         }
         builder = StateGraph(ResearchState)
         builder.add_edge(START, "decide")
-        builder.add_node("decide", self._decide)
+        builder.add_node("decide", _traced("decide", self._decide))
         builder.add_node("clarify", _clarify)
         builder.add_node("finish", _finish)
         for name, handler in handlers.items():
-            builder.add_node(name, self._tool_node(handler))
+            builder.add_node(name, _traced(name, self._tool_node(handler)))
             routes = ["decide", END]
             if name == "web_search":
                 routes.append("web_search")
@@ -209,10 +259,7 @@ class OfflineGraph:
                 action = validate_action(proposal, documents=self._registry.access)
                 if action["kind"] == "tool" and len(work["completed_tasks"]) >= len(work["plan"]):
                     raise InvalidToolCall("There are no remaining tasks.")
-                if (
-                    action["kind"] == "finish" and work["plan"]
-                    and work["completed_tasks"] == work["plan"]
-                ):
+                if action["kind"] == "finish" and _plan_complete(work):
                     # Verification spends the final decision's remaining time budget.
                     work["final_answer"], work["citations"] = checked_answer(
                         work, self._planner, self._registry, self._provider
@@ -231,7 +278,7 @@ class OfflineGraph:
         work["next_action"] = action
         return work
 
-    def _tool_node(self, handler: Handler) -> Callable[[ResearchState], ResearchState]:
+    def _tool_node(self, handler: Handler) -> StepNode:
         def execute(state: ResearchState) -> ResearchState:
             work = deepcopy(state)
             action = work["next_action"]

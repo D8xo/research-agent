@@ -7,9 +7,27 @@ from uuid import uuid4
 type JsonValue = str | int | float | bool | None | list[JsonValue] | dict[str, JsonValue]
 
 
+type ToolName = Literal["web_search", "vector_search", "get_document", "calculate"]
+type TraceNode = Literal["decide"] | ToolName
+type TraceOutcome = Literal[
+    "selected", "succeeded", "retry", "waiting", "completed", "insufficient", "failed",
+]
+
+
+class TraceEvent(TypedDict):
+    """Only fixed labels and measurements belong in a step trace."""
+
+    step: int
+    node: TraceNode
+    next_node: TraceNode | None
+    outcome: TraceOutcome
+    attempt: int | None
+    duration_seconds: float
+
+
 class ToolAction(TypedDict):
     kind: Literal["tool"]
-    tool: str
+    tool: ToolName
     arguments: dict[str, JsonValue]
 
 
@@ -80,6 +98,7 @@ class ResearchState(TypedDict):
     citations: list[Citation]
     calculations: list[Calculation]
     tool_history: list[ToolAttempt]
+    trace: list[TraceEvent]
     errors: list[ResearchError]
     step_count: int
     budget: RunBudget
@@ -101,6 +120,7 @@ def create_initial_state(question: str) -> ResearchState:
         "citations": [],
         "calculations": [],
         "tool_history": [],
+        "trace": [],
         "errors": [],
         "step_count": 0,
         "budget": {

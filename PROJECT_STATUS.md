@@ -2,11 +2,42 @@
 
 ## Current checkpoint
 
-- **Task 12** implemented and verified on 2026-12-22. Owner review is pending.
-- **Progress** is 14 of 26 tasks implemented, with 12 remaining including Task 16A.
-- **Stopping point** is recovery of interrupted SQLite runs by ID. The default in-memory workflow is unchanged.
-- **Next proposed task** is 13, tracing steps and redacting sensitive data. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 12. Keep the frozen benchmark closed during development.
+- **Task 13** implemented and verified on 2026-12-23. Owner review is pending.
+- **Progress** is 15 of 26 tasks implemented, with 11 remaining including Task 16A.
+- **Stopping point** is ordered, redacted step traces in memory and in SQLite, including recovered runs.
+- **Next proposed task** is 14, demonstrating the offline CLI in PowerShell. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 13. Keep the frozen benchmark closed during development.
+
+## Task 13 record
+
+| File | Work |
+|---|---|
+| `research_agent/state.py` | Added an independent trace per run and defined its fixed fields, node names and outcomes. |
+| `research_agent/graph.py` | Recorded each charged decision or tool step with its route, outcome, dispatch number when applicable and active duration. |
+| `research_agent/limits.py` | Used the higher-resolution monotonic performance counter for timing and budget accounting. |
+| `research_agent/persistence.py` | Supported loading and resuming older checkpoints that lack the trace channel. |
+| `tests/test_state.py`, `tests/test_trace.py` | Checked initialization, isolation, routes, retries, timing, rejected actions and redaction. |
+| `tests/test_recovery.py` | Checked pending and complete writes, interrupted runs, saved durations and three older checkpoint scenarios. |
+| `README.md`, `PROJECT_STATUS.md` | Added a PowerShell trace example, field definitions, verification and the review checkpoint. |
+
+`state["trace"]` uses only fixed labels, numbers and nulls. It omits questions, plans, arguments, source content, answers and error text. The rest of the state and the database remain private. External tracing stays disabled. Each event is saved with its step. Old runs retain their original step numbers and have no invented timings for earlier work.
+
+A rejected request can consume a step without a dispatch. A refusal before step admission produces no event. Waiting and finishing use the decision's event. The run's status records the final result. Durations measure charged work and exclude pauses and checkpoint writes. End-to-end latency remains a separate measurement.
+
+### Verification
+
+Run from the workspace root in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_trace.py tests/test_recovery.py tests/test_persistence.py tests/test_state.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The baseline passed 490 tests. The final offline suite passed 501 tests, including eight new in-memory trace cases and three older checkpoint cases. All five standalone state tests also passed without site packages. The test guard recorded no attempted access to the network, protected benchmark or real model assets.
+- The first PowerShell run recorded seven zero-duration events. Python reported 15.625 ms resolution for the original Windows clock. After switching to `perf_counter`, all 11 events had positive durations in the repeated example. Their sum matched the active time within a nanosecond. The five attempts were numbered 1 through 5 and the cited answer verified.
+- Synthetic private markers in the question, plan, proposal, query, source identifiers, URL, passage, exception and planner mutations stayed out of the trace. The controlled timeout and retry consumed 2.5 and 0.25 simulated seconds.
+- All ten storage interruptions preserved the saved trace prefix across a fresh interpreter, with no repeated attempts or steps. A simulated hour offline added no active time. Checkpoints without traces resumed after a tool call, before finishing and before waiting for clarification.
+- No installation, real model inference, live search or held-out evaluation was performed. Task 14 has not started.
 
 ## Task 12 record
 
@@ -435,7 +466,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 12, including 02A and 08A, are implemented. Tasks 13 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 13, including 02A and 08A, are implemented. Tasks 14 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

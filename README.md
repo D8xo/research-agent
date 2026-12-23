@@ -47,9 +47,9 @@ These checks need no credentials, running services or downloaded AI models.
 Pytest discovers cases under `tests` with third-party plugin auto-loading and
 the cache disabled. It checks state, dependencies, tool requests, run limits,
 web replay, local search, exact retrieval, calculations, graph routing,
-citation support, uncertainty, retry limits, SQLite reloads and recovery in a
-fresh Python process, model reply validation and benchmark isolation with
-synthetic data.
+citation support, uncertainty, retry limits, trace ordering and redaction,
+SQLite recovery in a fresh process, model reply validation and benchmark
+isolation with synthetic data.
 The tests substitute model responses. No real final cases are needed.
 
 To run only the original standard-library state tests, without site packages,
@@ -219,6 +219,48 @@ Each decision must request one allowed tool, ask for clarification or
 finish. The graph validates the decision before routing it. Reuse the
 compiled graph across runs and call `create_initial_state` for each new
 question. External tracing is disabled during offline execution.
+
+## Inspect the local step trace
+
+Print just the trace for a run. The same field is available on states
+returned by `SqliteRuns.load` and `SqliteRuns.resume`.
+
+```powershell
+@"
+import json
+from research_agent import create_initial_state
+from research_agent.graph import OfflineGraph
+
+question = "How much does it cost to run Equipment A for 8 hours in March 2026?"
+result = OfflineGraph().invoke(create_initial_state(question))
+for event in result["trace"]:
+    print(json.dumps(event, allow_nan=False))
+"@ | .\.venv\Scripts\python.exe -B -
+```
+
+The example prints 11 events in order, one per budgeted graph step.
+Each event has six fields.
+
+| Field | Meaning |
+|---|---|
+| `step` | One-based position in the run, including decisions. |
+| `node` | `decide` or the name of the tool being processed. |
+| `next_node` | The next planned decision or tool, or `null` on a stop or wait. |
+| `outcome` | `selected`, `succeeded`, `retry`, `waiting`, `completed`, `insufficient` or `failed`. |
+| `attempt` | One-based tool dispatch number across the run. Decisions and rejected requests have `null`. |
+| `duration_seconds` | Active time charged for this step, including validation and failed work. |
+
+A timeout followed by a retry has its own attempt number. The retry gets
+the next number. A request rejected during validation can use a step
+without a dispatch. A refusal before a step begins adds no event. Check
+`status` for the final state of the run. Routing to wait or finish adds
+no extra step. Pauses and checkpoint writes are outside the step timer.
+
+Only fixed labels and numbers enter generated traces. Questions, plans,
+arguments, documents, links, answers and exception messages stay out.
+The **full state and SQLite files remain private**. Each saved step carries
+its event, so resuming preserves the existing timings. Runs saved before
+tracing began only show newly executed steps with their original numbering.
 
 ## Save and reopen runs in SQLite
 

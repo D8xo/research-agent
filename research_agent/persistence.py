@@ -125,6 +125,9 @@ class SqliteRuns:
         raw = self._graph()._checkpoint(run_id)
         if raw is None:
             raise KeyError("No saved run for this ID.")
+        # Runs created before tracing have no event history to recover.
+        if "trace" not in raw:
+            raw = {**raw, "trace": []}
         try:
             state = _STATE.validate_python(raw, strict=True)
         except ValidationError:
@@ -149,7 +152,10 @@ class SqliteRuns:
             if state["status"] != "running":
                 return state
             self._check_plan(state)
-            return self._graph()._execute(state, mode="resume")
+            result = self._graph()._execute(state, mode="resume")
+            # A legacy thread may have only a finish or clarification transition left.
+            result.setdefault("trace", [])
+            return result
 
     def clarify(self, run_id: str, question: str) -> ResearchState:
         """Answer a pending clarification using the stored budget and history."""

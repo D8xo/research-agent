@@ -26,6 +26,7 @@ class ResearchStateTests(unittest.TestCase):
         self.assertEqual(state["citations"], [])
         self.assertEqual(state["calculations"], [])
         self.assertEqual(state["tool_history"], [])
+        self.assertEqual(state["trace"], [])
         self.assertEqual(state["errors"], [])
 
     def test_repeated_question_starts_distinct_runs(self):
@@ -45,6 +46,7 @@ class ResearchStateTests(unittest.TestCase):
         self.assertIsNot(first["citations"], second["citations"])
         self.assertIsNot(first["calculations"], second["calculations"])
         self.assertIsNot(first["tool_history"], second["tool_history"])
+        self.assertIsNot(first["trace"], second["trace"])
         self.assertIsNot(first["errors"], second["errors"])
 
         first["plan"].append("Check the specification")

@@ -112,21 +112,32 @@ def interrupt(monkeypatch, attempt, boundary):
             yield
 
 
+def assert_trace(state):
+    trace = state["trace"]
+    assert [event["step"] for event in trace] == list(range(1, state["step_count"] + 1))
+    attempts = {row["step"]: n for n, row in enumerate(state["tool_history"], 1)}
+    for event in trace:
+        assert event["attempt"] == attempts.get(event["step"])
+
+
 def assert_boundary(database, key, boundary, snapshot):
     """Check raw SQLite state separately from LangGraph's merged live view."""
     with closing(sqlite3.connect(database)) as conn:
         saved = SqliteSaver(conn).get_tuple({"configurable": {"thread_id": key}})
         values = saved.checkpoint["channel_values"]
         assert values["run_id"] == key
+        assert_trace(snapshot)
         if boundary == "result":
             assert values["step_count"] == snapshot["step_count"] - 1
             assert values["tool_history"] == snapshot["tool_history"][:-1]
+            assert values["trace"] == snapshot["trace"][:-1]
             pending = {field: value for _, field, value in saved.pending_writes}
-            for field in ("evidence", "calculations", "tool_history", "budget", "errors"):
+            for field in ("evidence", "calculations", "tool_history", "budget", "errors", "trace"):
                 assert pending[field] == snapshot[field]
         else:
             assert values["step_count"] == snapshot["step_count"]
             assert values["tool_history"] == snapshot["tool_history"]
+            assert values["trace"] == snapshot["trace"]
             assert not saved.pending_writes
 
 
@@ -177,6 +188,9 @@ def test_fresh_process_reuses_every_durable_tool_result(database, calls, monkeyp
             final = runs.load(key)
             assert final["run_id"] == key and final["status"] == status == "completed"
             assert verifier.verify_answer(final)
+            assert_trace(final)
+            assert final["trace"][:before["step_count"]] == before["trace"]
+            assert final["trace"][-1]["outcome"] == "completed"
             for field in (
                 "step_count", "completed_tasks", "tool_history", "calculations",
                 "evidence_steps", "citations", "final_answer", "errors",
@@ -198,6 +212,7 @@ def test_repeated_interruptions_in_one_run_preserve_steps_and_budget(database, c
         key = runs.prepare(QUESTION)
         first = runs.load(key)
         assert first["budget"]["active_seconds"] == 0 and first["tool_history"] == []
+        assert first["trace"] == []
     for attempt in range(1, 6):
         boundary = "result" if attempt % 2 else "checkpoint"
         with SqliteRuns(database) as runs:
@@ -208,6 +223,7 @@ def test_repeated_interruptions_in_one_run_preserve_steps_and_budget(database, c
             assert len(calls) == len(saved["tool_history"]) == attempt
             assert sum(saved["budget"]["attempts_by_request"].values()) == attempt
             assert saved["step_count"] == 2 * attempt
+            assert_trace(saved)
     with SqliteRuns(database) as runs:
         result = runs.resume(key)
         assert result["run_id"] == key and result["step_count"] == 11
@@ -234,6 +250,8 @@ def test_failed_search_is_counted_and_only_the_retry_runs_on_restart(
         assert stopped["tool_history"][-1]["outcome"] == "failed"
         assert stopped["next_action"]["tool"] == "web_search"
         assert stopped["budget"]["no_progress_steps"] == 2
+        assert stopped["trace"][-1]["outcome"] == "retry"
+        assert stopped["trace"][-1]["next_node"] == "web_search"
         assert_boundary(database, key, boundary, stopped)
     with SqliteRuns(database) as runs:
         result = runs.resume(key)
@@ -241,6 +259,9 @@ def test_failed_search_is_counted_and_only_the_retry_runs_on_restart(
         assert OfflineGraph().verify_answer(result)
         assert calls == [row["action"] for row in result["tool_history"]]
         assert len(calls) == 6 and calls[2] == calls[3]
+        assert_trace(result)
+        assert result["trace"][:6] == stopped["trace"]
+        assert result["trace"][6]["node"] == "web_search"
         assert result["errors"] == stopped["errors"] and len(result["errors"]) == 1
         assert result["evidence_steps"]["web:tariff-2026"] == 7
         assert "private-marker" not in json.dumps(result)
@@ -268,6 +289,45 @@ def test_stopped_tool_result_is_preserved_on_restart(
     with SqliteRuns(database, planner=planner) as runs:
         assert runs.resume(key) == stopped
         assert runs.load(key) == stopped and len(calls) == 1
+
+
+@pytest.mark.parametrize(("question", "cutoff", "status"), [
+    (QUESTION, 2, "completed"),
+    (QUESTION, 11, "completed"),
+    ("How much?", 1, "waiting"),
+])
+def test_resume_older_checkpoints_without_inventing_trace_events(
+    database, monkeypatch, calls, question, cutoff, status
+):
+    put = SqliteSaver.put
+
+    def save_legacy(self, config, checkpoint, metadata, new_versions):
+        if checkpoint["channel_values"].get("step_count") != cutoff:
+            return put(self, config, checkpoint, metadata, new_versions)
+        # Simulate the last checkpoint from a graph without a trace channel.
+        older = dict(checkpoint)
+        for field in ("channel_values", "channel_versions"):
+            older[field] = {k: v for k, v in checkpoint[field].items() if k != "trace"}
+        put(self, config, older, metadata, new_versions)
+        raise StopRun("legacy checkpoint")
+
+    with SqliteRuns(database) as runs:
+        key = runs.prepare(question)
+        with monkeypatch.context() as patch:
+            patch.setattr(SqliteSaver, "put", save_legacy)
+            with pytest.raises(StopRun, match="legacy checkpoint"):
+                runs.resume(key)
+    with SqliteRuns(database) as runs:
+        saved = runs.load(key)
+        assert saved["status"] == "running" and saved["step_count"] == cutoff
+        assert saved["trace"] == []
+        resumed = runs.resume(key)
+        assert resumed == runs.load(key) and resumed["status"] == status
+        assert [row["step"] for row in resumed["trace"]] == list(
+            range(cutoff + 1, resumed["step_count"] + 1)
+        )
+        assert calls == [row["action"] for row in resumed["tool_history"]]
+        assert len(calls) == (5 if status == "completed" else 0)
 
 
 def test_prepare_and_resume_do_not_select_another_run(database, calls):
@@ -353,6 +413,9 @@ def test_active_budget_survives_the_saved_result_gap(database, monkeypatch, call
         stopped = runs.resume(key)
         assert stopped["status"] == "failed" and "Active time" in stopped["stop_reason"]
         assert stopped["budget"]["active_seconds"] == MAX_ACTIVE_SECONDS
+        assert [event["duration_seconds"] for event in stopped["trace"]] == [
+            0, MAX_ACTIVE_SECONDS - 1, 0, 1,
+        ]
         assert len(stopped["evidence"]) == 1 and stopped["step_count"] == 4
         assert runs.resume(key) == stopped and len(calls) == 2
 
@@ -362,8 +425,11 @@ def test_waiting_run_requires_clarification_and_never_restarts(database, calls):
         key = runs.prepare("How much?")
         waiting = runs.resume(key)
         assert waiting["status"] == "waiting" and waiting["step_count"] == 1
+        assert waiting["trace"][0]["outcome"] == "waiting"
     with SqliteRuns(database) as runs:
         assert runs.resume(key) == waiting and not calls
         finished = runs.clarify(key, QUESTION)
         assert finished["run_id"] == key and finished["step_count"] == 12
+        assert_trace(finished)
+        assert finished["trace"][:1] == waiting["trace"]
         assert runs.resume(key) == finished and len(calls) == 5

@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
-from time import monotonic
+from time import perf_counter
 
 from .contracts import DocumentAccess, ToolRequest, WebSearch, validate_tool_action
 from .state import ResearchError, ResearchState, RunBudget
@@ -75,7 +75,7 @@ def run_step(
     action: object | None = None,
     *,
     documents: DocumentAccess | None = None,
-    clock: Callable[[], float] = monotonic,
+    clock: Callable[[], float] = perf_counter,
 ) -> Iterator[Step]:
     """Admit one step, optionally with one tool. Callers mark verified progress.
 
