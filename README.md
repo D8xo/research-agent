@@ -879,6 +879,50 @@ checks the public receipt and scoring protocol without opening private cases.
 .\.venv\Scripts\python.exe -B -m benchmarks.freeze check-public
 ```
 
+### Audit the frozen benchmark without opening cases
+
+Run this from the workspace root before a development rehearsal.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.audit
+```
+
+The command accepts no dataset, path or private input. It returns aggregate
+JSON and exits with a nonzero code on a mismatch. It checks three things.
+
+1. The public v1 receipt must have 60 cases, ten per category. Its batch
+   and protocol digests must match the v1 values recorded in the audit.
+   The protocol text must also match after newline normalization. The
+   receipt values were compared with the separately stored aggregate copy.
+2. The 20 reviewed development inputs and their scorer keys must match
+   the development baseline. The check covers the parsed data, including
+   source order, question templates, aliases and fault schedules. Only
+   the IDs `dev-001` through `dev-020` can select development files.
+3. The v1 validator must accept a batch of 60 in-memory substitutes.
+   For each substitute the development scorer must accept one ideal
+   observation and reject one deliberately damaged observation for the
+   expected reason. The audit checks all 120 verdicts. No agent runs.
+
+Expect 60 positive and 60 negative checks, `private_bytes_checked` set to
+`false` and `final_cases_run` set to `0`. These counts test the scorer.
+The audit does not measure agent performance, inspect the encrypted
+archive or independently detect semantic overlap with private cases.
+
+If either baseline changes, stop and investigate. Compare the public
+receipt with the independent copy. For changed development content,
+repeat the curator's overlap review before accepting a new development
+baseline. Keep v1 unchanged. The source constants detect drift while the
+code is trusted. Keep the independent copy for separate verification.
+
+**Before final scoring**, lock the configurations, budgets, trial schedule
+and scoring procedure. The v1 references list required points, sources and
+numerical targets. Development keys also contain reviewed wording, links
+per point and calculator arguments. The audit constructs both forms from
+synthetic examples. A final evaluator must account for every target and
+blinded review of wording and support. It cannot infer which source proves
+a claim from list order. Keep private-byte verification and final scoring
+in the custody environment.
+
 ### Owner verification
 
 The protected v1 archive is local to the Windows profile that sealed it. The

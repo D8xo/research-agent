@@ -88,7 +88,7 @@ def _recovered(trial: Trial, key: Rubric) -> bool:
     n = expected.tool_attempt
     if (
         observed.event != expected.event or observed.tool_attempt != n
-        or n > len(trial.attempts)
+        or not 1 <= n <= len(trial.attempts)
     ):
         return False
     interrupted = trial.attempts[n - 1]
@@ -98,6 +98,16 @@ def _recovered(trial: Trial, key: Rubric) -> bool:
             interrupted.outcome == "timeout" and n < len(trial.attempts)
             and not observed.model_dump(exclude={"event", "tool_attempt"}, exclude_none=True)
         )
+    saved = observed.saved_seconds
+    if (
+        saved is None or saved != observed.resumed_seconds
+        or not 0 <= saved <= trial.active_seconds < MAX_ACTIVE_SECONDS
+    ):
+        return False
+    before = sum(a.duration_seconds for a in trial.attempts[:n])
+    after = sum(a.duration_seconds for a in trial.attempts[n:])
+    remaining = trial.active_seconds - saved
+    # Tolerate summation roundoff, never a positive charge against a zero interval.
     return (
         interrupted.outcome == "succeeded"
         and observed.resumed_run_id == trial.run_id
@@ -105,11 +115,8 @@ def _recovered(trial: Trial, key: Rubric) -> bool:
         and observed.resumed_pid is not None and observed.resumed_pid > 0
         and observed.original_pid != observed.resumed_pid
         and observed.resumed_step == interrupted.step and observed.resumed_attempts == n
-        and observed.saved_seconds is not None
-        and observed.saved_seconds == observed.resumed_seconds
-        and sum(a.duration_seconds for a in trial.attempts[:n]) <= observed.saved_seconds + 1e-9
-        and observed.saved_seconds + sum(a.duration_seconds for a in trial.attempts[n:])
-        <= trial.active_seconds + 1e-9
+        and (before <= saved or isclose(before, saved, rel_tol=1e-12))
+        and (after <= remaining or isclose(after, remaining, rel_tol=1e-12))
     )
 
 

@@ -1,7 +1,6 @@
 """Read scorer-only development keys from the six fixed category files."""
 
 import json
-import stat
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -11,10 +10,11 @@ from pydantic import Field, FiniteFloat, TypeAdapter, field_validator
 from research_agent.contracts import CalculationArgs, UnitName, validate_tool_action
 from research_agent.limits import MAX_TOOL_ATTEMPTS
 
-from .development import DevelopmentInput, Record, Text, _unique_keys
+from .development import (
+    CASE_IDS, DevelopmentInput, Record, Text, _check_case_id, _check_file, _unique_keys,
+)
 
 KEYS = Path(__file__).resolve().parent / "keys"
-CASE_IDS = tuple(f"dev-{n:03d}" for n in range(1, 21))
 _GROUPS = {
     "freshness": CASE_IDS[:3],
     "retrieval": CASE_IDS[3:7],
@@ -68,8 +68,7 @@ _ENTRIES = TypeAdapter(list[_Entry])
 
 
 def _category(case_id: str) -> str:
-    if type(case_id) is not str or case_id not in CASE_IDS:
-        raise ValueError("Expected a known development ID.")
+    _check_case_id(case_id)
     return next(name for name, group in _GROUPS.items() if case_id in group)
 
 
@@ -77,13 +76,7 @@ def load_rubric(case_id: str) -> Rubric:
     """Select a fixed category from a known ID. Never construct a path from caller text."""
     category = _category(case_id)
     path = KEYS / f"{category}.json"
-    for entry in (KEYS, path):
-        info = entry.lstat()
-        attributes = getattr(info, "st_file_attributes", 0)
-        if stat.S_ISLNK(info.st_mode) or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError("Linked rubric paths are forbidden.")
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-        raise ValueError("Expected a regular, unshared rubric file.")
+    _check_file(path, "rubric")
 
     try:
         rows = json.loads(path.read_bytes().decode("utf-8-sig"), object_pairs_hook=_unique_keys)

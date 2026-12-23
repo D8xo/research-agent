@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import os
+import stat
 import sys
 from collections import Counter
 from datetime import date
@@ -13,12 +15,14 @@ from pydantic import Field, FiniteFloat
 
 from .development import Record, Snapshot, Text, validate_json
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).absolute().parent
 MANIFEST = ROOT / "manifest.json"
 RUBRIC = ROOT / "protocol.md"
 CATEGORIES = ("freshness", "retrieval", "synthesis", "calculation", "insufficient", "recovery")
 COUNTS = dict.fromkeys(CATEGORIES, 10)
 MAX_BYTES = 32 * 1024 * 1024
+_MAX_RECEIPT = 4 * 1024
+_MAX_PROTOCOL = 64 * 1024
 
 
 class PublicManifest(Record):
@@ -29,19 +33,54 @@ class PublicManifest(Record):
     protocol_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+def _read_public(path: Path, limit: int) -> bytes:
+    """Read only an ordinary, unshared public file within a fixed byte budget."""
+    parent = path.parent.lstat()
+    if (
+        not stat.S_ISDIR(parent.st_mode)
+        or getattr(parent, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise ValueError("Expected an ordinary public benchmark directory.")
+    info = path.lstat()
+    if (
+        not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise ValueError("Expected an ordinary, unshared public benchmark file.")
+    if info.st_size > limit:
+        raise ValueError("Public benchmark file too large.")
+    with path.open("rb") as stream:
+        if not os.path.samestat(info, os.fstat(stream.fileno())):
+            raise ValueError("Public benchmark file changed before opening.")
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("Public benchmark file too large.")
+    return raw
+
+
+def _public_text(path: Path, limit: int) -> str:
+    # Preserve the original text-mode handling of Windows and Unix line endings.
+    return _read_public(path, limit).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def protocol_digest() -> str:
-    # Normalize Windows and Unix line endings before hashing the public rubric.
-    text = RUBRIC.read_text(encoding="utf-8")
+    text = _public_text(RUBRIC, _MAX_PROTOCOL)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def check_public() -> None:
-    """Check the public receipt without requesting or reading the private batch."""
-    public = validate_json(PublicManifest, MANIFEST.read_bytes())
+def verified_public() -> PublicManifest:
+    """Validate the aggregate receipt against the protocol without private input."""
+    public = validate_json(PublicManifest, _read_public(MANIFEST, _MAX_RECEIPT))
     if public.total != sum(COUNTS.values()) or public.counts != COUNTS:
         raise ValueError("Incorrect workflow counts.")
     if public.protocol_sha256 != protocol_digest():
         raise ValueError("Protocol digest mismatch.")
+    return public
+
+
+def check_public() -> None:
+    """Check the public receipt without requesting or reading the private batch."""
+    verified_public()
 
 
 class Target(Record):
@@ -142,7 +181,7 @@ def run(action: str, raw: bytes) -> None:
         with MANIFEST.open("x", encoding="utf-8", newline="\n") as file:
             file.write(public)
     elif action == "verify":
-        if MANIFEST.read_text(encoding="utf-8") != public:
+        if _public_text(MANIFEST, _MAX_RECEIPT) != public:
             raise ValueError("Manifest mismatch.")
     else:
         raise ValueError("Unknown action.")

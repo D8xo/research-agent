@@ -1,7 +1,6 @@
 """Read a development input by ID. There is no final-split option or path argument."""
 
 import json
-import re
 import stat
 from datetime import date
 from pathlib import Path
@@ -10,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 DEVELOPMENT = Path(__file__).resolve().parent / "development"
+CASE_IDS = tuple(f"dev-{n:03d}" for n in range(1, 21))
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
@@ -54,20 +54,30 @@ def validate_json[T: Record](model: type[T], raw: bytes) -> T:
         raise ValueError("Invalid benchmark input.") from None
 
 
-def load_development(case_id: str) -> DevelopmentInput:
-    """Only accept a single ordinary input file directly under development/."""
-    if not isinstance(case_id, str) or not re.fullmatch(r"dev-[0-9]{3}", case_id):
-        raise ValueError("Expected a development ID such as dev-001.")
+def _check_case_id(case_id: str) -> None:
+    # Reject subclasses before comparison or formatting can invoke their methods.
+    if type(case_id) is not str or case_id not in CASE_IDS:
+        raise ValueError("Expected a known development ID.")
 
-    path = DEVELOPMENT / f"{case_id}.json"
-    for entry in (DEVELOPMENT, path):
+
+def _check_file(path: Path, kind: Literal["development", "rubric"]) -> None:
+    """Check the directory before looking up any child beneath it."""
+    for entry in (path.parent, path):
         info = entry.lstat()
         attributes = getattr(info, "st_file_attributes", 0)
         if stat.S_ISLNK(info.st_mode) or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError("Linked development paths are forbidden.")
+            raise ValueError(f"Linked {kind} paths are forbidden.")
+        if entry == path.parent and not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"Expected an ordinary {kind} directory.")
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-        raise ValueError("Expected a regular, unshared development file.")
+        raise ValueError(f"Expected a regular, unshared {kind} file.")
 
+
+def load_development(case_id: str) -> DevelopmentInput:
+    """Only accept a single reviewed input directly under development/."""
+    _check_case_id(case_id)
+    path = DEVELOPMENT / f"{case_id}.json"
+    _check_file(path, "development")
     data = validate_json(DevelopmentInput, path.read_bytes())
     if data.case_id != case_id:
         raise ValueError("Development ID mismatch.")

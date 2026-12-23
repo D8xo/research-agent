@@ -2,11 +2,45 @@
 
 ## Current checkpoint
 
-- **Task 17** implemented and verified on 2026-12-23. Owner review is pending.
-- **Progress** is 20 of 26 tasks implemented, with 6 remaining.
-- **Stopping point** is the matched three-configuration comparison on synthetic controls. No development rehearsal or final evaluation has run.
-- **Next proposed task** is 18, auditing the sealed split and evaluation protocol using public checks and substitutes without exposing final cases. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 17. The comparison policy is limited to the control formats. Broader workflow support remains to be checked for the development rehearsal.
+- **Task 18** implemented and verified on 2026-12-23. Owner review is pending.
+- **Progress** is 21 of 26 tasks implemented, with 5 remaining. The count includes 02A, 08A and 16A.
+- **Stopping point** is the public v1 integrity check, development separation review and substitute-only evaluator tests. No sealed case was opened or scored.
+- **Next proposed task** is 19, rehearsing all three configurations on the 20 development workflows only. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 18. The narrow policy from Task 17 still needs to be assessed against the broader development formats. The private final evaluation is a separate gate.
+
+## Task 18 record
+
+| File | Work |
+|---|---|
+| `benchmarks/audit.py`, `benchmarks/audit_controls.py` | Added an aggregate-only v1 check with pinned receipt digests and a separate development fingerprint. Validated 60 synthetic examples against the v1 schema and scored positive and negative observations for each. |
+| `benchmarks/freeze.py` | Bounded public file reads and rejected links, shared files and file replacement before reading. Preserved the generic public verifier, v1 schema and newline handling. |
+| `benchmarks/development.py`, `benchmarks/rubric.py` | Restricted both loaders to the same 20 reviewed IDs and shared file checks. |
+| `benchmarks/scoring.py` | Rejected impossible recovery counters, including negative saved time near zero, while allowing finite summation roundoff. |
+| `tests/test_audit.py`, `tests/test_audit_controls.py`, `tests/test_receipt.py` | Exercised receipt and protocol substitution, changed development inputs and labels, wrong failure reasons, permissions, budgets and repeated saved calls. |
+| `tests/test_audit_isolation.py`, `tests/test_audit_recovery.py`, `tests/test_development_isolation.py` | Checked scorer-only markers against planner, tool, report and restart payloads. Tested recovery timing and rejection of unapproved IDs before file access. |
+| `README.md`, `PROJECT_STATUS.md` | Documented audit commands, evidence, limits and the stopping point. |
+
+### Verification
+
+From the workspace root in PowerShell, run the following checks.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m benchmarks.freeze check-public
+.\.venv\Scripts\python.exe -B -m benchmarks.audit
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_audit.py tests/test_audit_controls.py tests/test_audit_isolation.py tests/test_audit_recovery.py tests/test_development_isolation.py tests/test_receipt.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- The public receipt matched the separate aggregate copy from custody. The v1 counts were ten per category, 60 total. The normalized protocol digest matched the receipt. Neither the receipt nor the protocol was changed.
+- The audit read exactly 28 benchmark data files, comprising the public receipt, protocol, 20 reviewed development inputs and six key files. All 26 development files matched the prior workspace snapshot. A new fingerprint covers the parsed inputs and scoring keys. Any change requires a new review.
+- The original scorer accepted 60 ideal substitute observations and rejected 60 damaged ones for the intended reasons. The latter included 20 citation failures and ten each for omitted points, missing calculations, wrong dispositions and missed interruptions. All 120 verdicts remained in the denominator.
+- All 184 focused checks across two runs passed, including 68 new checks. All 922 full-suite tests passed. The test guard recorded no attempted access to the protected directory, real public manifest, network or local model assets.
+
+### Audit limits
+
+The separate copy checked here was the aggregate receipt only. Private archive recovery and a new comparison against private content were outside this audit. The Task 16 curator review remains the evidence for cross-split overlap. These checks detect drift from the reviewed baselines, assuming trusted code. They cannot certify the absence of semantic overlap.
+
+The synthetic examples carry explicit point-to-source mappings and calculation arguments for the development scorer. The v1 format lists required points, sources and potentially multiple numerical targets separately. Before Task 22, preserve all targets and arrange blinded review of support and equivalent wording. Keep configuration locking, private-byte verification and actual final scoring separate from this audit. No development rehearsal, model inference or live search ran for this task.
 
 ## Task 17 record
 
@@ -630,7 +664,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 17, including 02A, 08A and 16A, are implemented. Tasks 18 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 18, including 02A, 08A and 16A, are implemented. Tasks 19 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|
