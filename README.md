@@ -9,10 +9,11 @@ four tools and tracks step, retry and time limits. All four tools work offline.
 relevant local sections, `get_document` retrieves approved documents or
 sections by ID and `calculate` performs arithmetic and unit conversions.
 A LangGraph workflow routes between them and verifies a cited workshop
-cost estimate. It runs in memory by default. Optional SQLite checkpoints
-keep runs separate and let you resume interrupted work. An optional local
-model check exercises one recorded web search through the same graph.
-Live web access, general model planning and the research CLI are future work.
+cost estimate. The Python graph runs in memory by default. The offline CLI
+saves each run in SQLite so you can resume interrupted work and inspect its
+trace. An optional local model check exercises one recorded web search
+through the same graph. Live web access and general model planning are
+future work.
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
 
 ## Set up on Windows
@@ -58,6 +59,52 @@ use the following command.
 ```powershell
 python.exe -E -S -B -m unittest discover -s tests -p test_state.py -v
 ```
+
+## Run the offline CLI in PowerShell
+
+From the workspace root, start the fictional workshop demo and pause after
+three tool calls. Keep the run ID and the SQLite file together. Use fictional
+inputs here. PowerShell may retain command arguments in its history.
+
+```powershell
+$python = ".\.venv\Scripts\python.exe"
+$db = "research-runs.sqlite3"
+$question = "How much does it cost to run Equipment A for 8 hours in March 2026?"
+$paused = & $python -B -m research_agent --db $db --json run $question --pause-after 3 | ConvertFrom-Json
+$paused.run_id
+$paused.status
+$paused.tool_attempts
+```
+
+Expect a new ID, `running` and `3`. Resume the same run and inspect its
+redacted trace in the same PowerShell session.
+
+```powershell
+& $python -B -m research_agent --db $db resume $paused.run_id
+& $python -B -m research_agent --db $db trace $paused.run_id
+```
+
+The cited estimate is 3 USD. The trace shows 11 steps and five total tool
+attempts. Only the two calculations remain after the pause.
+
+- For an uninterrupted run, use `& $python -B -m research_agent run $question`.
+  The default database is `research-runs.sqlite3`. Keep this file private.
+- `run` accepts `--pause-after N` for 1 to 12 attempts. A run can stop
+  sooner if it finishes, needs clarification or fails.
+- In normal text mode, `run` prints the ID before the first decision.
+  After Ctrl+C (exit code 130), use `resume` with that ID and the same
+  database. A call interrupted before its result was saved may run again.
+- For a `waiting` run, set `$id` to its printed ID and provide the complete
+  question with `& $python -B -m research_agent --db $db clarify $id $question`.
+- Put `--db` and `--json` before the command. JSON results contain
+  `run_id`, `status`, `step_count`, `tool_attempts`, `final_answer`,
+  `stop_reason` and `clarification`. JSON trace output contains only
+  `run_id`, `status` and `trace`.
+- A successful command exits with code 0, including a planned pause or a
+  request for clarification. Check `status` to see whether research finished.
+  A failed run or storage error returns 1. Invalid arguments, unknown IDs
+  and incompatible databases return 2. Error messages go to stderr.
+  For command help, run `& $python -B -m research_agent run --help`.
 
 ## Research state
 

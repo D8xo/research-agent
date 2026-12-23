@@ -2,11 +2,40 @@
 
 ## Current checkpoint
 
-- **Task 13** implemented and verified on 2026-12-23. Owner review is pending.
-- **Progress** is 15 of 26 tasks implemented, with 11 remaining including Task 16A.
-- **Stopping point** is ordered, redacted step traces in memory and in SQLite, including recovered runs.
-- **Next proposed task** is 14, demonstrating the offline CLI in PowerShell. Wait for the owner's "next" before starting it.
-- **Blockers** none for Task 13. Keep the frozen benchmark closed during development.
+- **Task 14** implemented and verified on 2026-12-23. Owner review is pending.
+- **Progress** is 16 of 26 tasks implemented, with 10 remaining including Task 16A.
+- **Stopping point** is the offline PowerShell CLI with saved runs, controlled pauses, recovery, clarification and trace inspection.
+- **Next proposed task** is 15, hardening tool and document handling against malicious inputs and budget bypasses. Wait for the owner's "next" before starting it.
+- **Blockers** none for Task 14. Keep the frozen benchmark closed during development.
+
+## Task 14 record
+
+| File | Work |
+|---|---|
+| `research_agent/__main__.py`, `research_agent/cli.py` | Added `python -m research_agent` commands for `run`, `resume`, `clarify` and `trace`, with text and JSON output. |
+| `research_agent/graph.py`, `research_agent/persistence.py` | Added native LangGraph pauses after saved tool attempts. Existing-run commands require a database owned by the application. |
+| `tests/test_cli.py`, `tests/test_cli_errors.py` | Checked dispatch counts, citations, output formats, clarification, isolation, error handling and interrupted launches. |
+| `tests/test_pause.py` | Exercised all five workshop pause points, repeated thresholds, plan validation, retries and early stops. |
+| `README.md`, `PROJECT_STATUS.md` | Added PowerShell usage, storage and recovery guidance, results and the review checkpoint. |
+
+Text mode prints the saved ID before the first decision. JSON mode keeps stdout available for a single result and reports the saved ID on stderr if execution is interrupted. The CLI defaults to `research-runs.sqlite3`. Keep the database private. Trace output contains only the run ID, status and redacted events.
+
+`run --pause-after N` uses a total of 1 to 12 tool attempts, including retries. It can finish or wait sooner. A deliberate pause leaves the run in `running` status. Reopen the same database and resume the same ID. Work interrupted before its result was saved can run again.
+
+### Verification
+
+Run from the workspace root in PowerShell. The [CLI walkthrough](README.md#run-the-offline-cli-in-powershell) demonstrates a pause after three attempts.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q tests/test_cli.py tests/test_cli_errors.py tests/test_pause.py
+.\.venv\Scripts\python.exe -B -m pytest -q
+```
+
+- All 22 focused tests and all 523 tests in the full offline suite passed. The test guard recorded no attempted access to the network, protected benchmark or real model files.
+- Separate Python processes ran the PowerShell example against a temporary database. The eight-hour run paused after six steps and three attempts. Resume completed the two calculations for 3 USD. Trace showed 11 steps and five tool attempts in total.
+- Injected a Python keyboard interrupt during document retrieval on a four-hour run. The CLI reported the saved ID and exit code 130. A separate process saw three saved steps and resumed to 1.5 USD with five stored tool attempts. This exercised the Python interrupt handler without a physical Ctrl+C keystroke.
+- A third run waited for clarification. Providing the complete two-hour question returned 0.75 USD in 12 steps. All three answers verified with three citations each. Repeated resumes left the saved results unchanged. SQLite integrity passed and the temporary database was removed.
+- No installation, real model inference, live search or held-out evaluation was performed. Task 15 has not started.
 
 ## Task 13 record
 
@@ -466,7 +495,7 @@ python.exe -E -S -B -m unittest discover -s tests -v
 
 ## Roadmap
 
-Tasks 01 through 13, including 02A and 08A, are implemented. Tasks 14 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
+Tasks 01 through 14, including 02A and 08A, are implemented. Tasks 15 onward are planned. Lettered tasks preserve the original numbering and each requires its own authorization.
 
 | Task | Goal and scope | Depends on | Acceptance and verification |
 |---|---|---|---|

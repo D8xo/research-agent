@@ -164,6 +164,7 @@ class OfflineGraph:
             ),
             "calculate": lambda step: calculate(step.request),
         }
+        self._tool_nodes = tuple(handlers)
         builder = StateGraph(ResearchState)
         builder.add_edge(START, "decide")
         builder.add_node("decide", _traced("decide", self._decide))
@@ -194,7 +195,8 @@ class OfflineGraph:
         return self._execute(state, mode="start")
 
     def _execute(
-        self, state: ResearchState, *, mode: Literal["start", "prepare", "resume"]
+        self, state: ResearchState, *, mode: Literal["start", "prepare", "resume"],
+        pause_after_tool: bool = False,
     ) -> ResearchState:
         if state["status"] != "running":
             return deepcopy(state)
@@ -213,6 +215,7 @@ class OfflineGraph:
                     None if mode == "resume" else state,
                     {**config, "configurable": {"thread_id": state["run_id"]}},
                     interrupt_before=["decide"] if mode == "prepare" else None,
+                    interrupt_after=self._tool_nodes if pause_after_tool else None,
                     durability="sync",
                 )
 

@@ -12,6 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from .documents import DocumentRegistry
 from .graph import OfflineGraph
+from .limits import MAX_TOOL_ATTEMPTS
 from .offline import WORKSHOP_PLANNER, Planner
 from .state import ResearchState, create_initial_state
 from .web_search import RecordedWebSearch
@@ -20,13 +21,15 @@ _STATE = TypeAdapter(ResearchState)
 _APPLICATION_ID = int.from_bytes(b"RSAG", "big")
 
 
-def _check_database(connection: sqlite3.Connection) -> None:
+def _check_database(connection: sqlite3.Connection, *, create: bool) -> None:
     """Only let the saver create its tables in a dedicated research database."""
     with connection:
         connection.execute("BEGIN IMMEDIATE")
         app_id = connection.execute("PRAGMA application_id").fetchone()[0]
         if app_id == _APPLICATION_ID:
             return
+        if not create:
+            raise ValueError("Expected an existing research database.")
         if app_id or connection.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
             raise ValueError("Expected an empty or existing research database.")
         connection.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
@@ -44,12 +47,13 @@ def _check_id(run_id: str) -> None:
 
 
 class SqliteRuns:
-    """Use as a context manager. The caller supplies a trusted local database path."""
+    """Open a trusted local database. Use create=False to require an existing run file."""
 
     def __init__(
         self,
         database: str | Path,
         *,
+        create: bool = True,
         planner: Planner = WORKSHOP_PLANNER,
         registry: DocumentRegistry | None = None,
         provider: RecordedWebSearch | None = None,
@@ -58,6 +62,7 @@ class SqliteRuns:
         if path.suffix.lower() not in {".db", ".sqlite", ".sqlite3"}:
             raise ValueError("Specify a local .db, .sqlite or .sqlite3 file.")
         self._path = path.absolute()
+        self._create = create
         self._planner = planner
         self._registry = registry
         self._provider = provider
@@ -71,9 +76,11 @@ class SqliteRuns:
             if self._connection is not None:
                 raise RuntimeError("This database is already open.")
             # LangGraph can issue checkpoint writes from a worker thread.
-            connection = sqlite3.connect(self._path, check_same_thread=False)
+            # SQLite's rw mode prevents a lookup from racing into creating a new file.
+            database = self._path if self._create else self._path.as_uri() + "?mode=rw"
+            connection = sqlite3.connect(database, uri=not self._create, check_same_thread=False)
             try:
-                _check_database(connection)
+                _check_database(connection, create=self._create)
                 saver = SqliteSaver(
                     connection, serde=JsonPlusSerializer(allowed_msgpack_modules=None)
                 )
@@ -145,17 +152,34 @@ class SqliteRuns:
         if state["plan"] != list(self._planner.tasks):
             raise ValueError("The saved plan does not match this planner.")
 
-    def resume(self, run_id: str) -> ResearchState:
-        """Continue only unfinished work. Waiting and stopped runs remain unchanged."""
+    def resume(self, run_id: str, *, pause_after: int | None = None) -> ResearchState:
+        """Continue unfinished work up to an optional total number of tool attempts."""
+        if pause_after is not None and (
+            type(pause_after) is not int or not 1 <= pause_after <= MAX_TOOL_ATTEMPTS
+        ):
+            raise ValueError(f"pause_after must be an integer from 1 to {MAX_TOOL_ATTEMPTS}.")
+
         with self._lock:
             state = self._load(run_id)
             if state["status"] != "running":
                 return state
             self._check_plan(state)
-            result = self._graph()._execute(state, mode="resume")
-            # A legacy thread may have only a finish or clarification transition left.
-            result.setdefault("trace", [])
-            return result
+            if pause_after is not None and len(state["tool_history"]) >= pause_after:
+                return state
+            # Native pauses commit one tool at a time. Allow a final transition
+            # even if the requested attempt is beyond the end of this plan.
+            for _ in range(MAX_TOOL_ATTEMPTS + 1):
+                state = self._graph()._execute(
+                    state, mode="resume", pause_after_tool=pause_after is not None,
+                )
+                # A legacy thread may have only a finish or clarification transition left.
+                state.setdefault("trace", [])
+                if (
+                    pause_after is None or state["status"] != "running"
+                    or len(state["tool_history"]) >= pause_after
+                ):
+                    return state
+            raise RuntimeError("The graph did not reach a tool pause or stop.")
 
     def clarify(self, run_id: str, question: str) -> ResearchState:
         """Answer a pending clarification using the stored budget and history."""
