@@ -84,7 +84,9 @@ def _request(path: str, payload: dict | None, timeout: float) -> dict:
     try:
         with opener.open(request, timeout=timeout) as response:
             raw = response.read(_MAX_REPLY_BYTES + 1)
-    except urllib.error.HTTPError:
+    except urllib.error.HTTPError as error:
+        if error.code >= 500:
+            raise ValueError("The model server could not complete this request.") from None
         raise ModelUnavailable("The local model server refused the request.") from None
     except urllib.error.URLError as error:
         if isinstance(error.reason, TimeoutError):
@@ -111,6 +113,24 @@ def model_digest(model: str = MODEL) -> str:
     except (ValueError, KeyError, TypeError, TimeoutError):
         raise ModelUnavailable("The local model server gave an unreadable reply.") from None
     raise ModelUnavailable(f"The model {model} is not installed in Ollama.")
+
+
+def server_version() -> str:
+    try:
+        return str(_request("/api/version", None, 10)["version"])
+    except (ValueError, KeyError, TimeoutError):
+        raise ModelUnavailable("The local model server gave an unreadable reply.") from None
+
+
+def reset_model(model: str = MODEL) -> None:
+    """Unload and reload, so no run starts with another run's cached prompt."""
+    try:
+        _request("/api/generate", {"model": model, "keep_alive": 0}, 60)
+        _request(
+            "/api/generate", {"model": model, "keep_alive": "30m", "options": SETTINGS}, 600
+        )
+    except (ValueError, TimeoutError):
+        raise ModelUnavailable("The model could not be reloaded.") from None
 
 
 def _aliases(state: ResearchState) -> tuple[dict[str, str], dict[str, str]]:
@@ -187,9 +207,8 @@ def build_messages(state: ResearchState, as_of: date) -> list[dict[str, str]]:
             tell("\n".join(rows) if rows else "No new passages.")
 
     used = sum(state["budget"]["attempts_by_request"].values())
-    remaining = max(0.0, MAX_ACTIVE_SECONDS - state["budget"]["active_seconds"])
     tell(
-        f"Tool calls left: {MAX_TOOL_ATTEMPTS - used}. Seconds left: {remaining:.0f}. "
+        f"Tool calls left: {MAX_TOOL_ATTEMPTS - used}. "
         "If the passages above settle the question, finish now. Reply with your next action."
         f"\n\nThe question again: {state['question']}"
     )
@@ -227,7 +246,6 @@ def action_schema(state: ResearchState) -> dict:
     """
     passages, documents = _aliases(state)
     query = {"type": "string", "maxLength": MAX_QUERY}
-    statement = {"type": "string", "maxLength": MAX_STATEMENT}
     done = [row["action"] for row in state["tool_history"] if row["outcome"] == "succeeded"]
     used = [action["tool"] for action in done]
 
@@ -247,6 +265,14 @@ def action_schema(state: ResearchState) -> dict:
             ))
         choices.append(_calculation())
 
+    return {"anyOf": [*choices, *_closing(state)]}
+
+
+def _closing(state: ResearchState) -> list[dict]:
+    """The replies that end a run: an answer, an abstention or a question."""
+    passages, _ = _aliases(state)
+    statement = {"type": "string", "maxLength": MAX_STATEMENT}
+
     def finish(outcome: str, minimum: int) -> dict:
         citations = {
             "type": "array", "items": {"enum": list(passages)} if passages else _UNIT,
@@ -259,11 +285,11 @@ def action_schema(state: ResearchState) -> dict:
         }
         return _object(kind={"const": "finish"}, outcome={"const": outcome}, claims=claims)
 
-    if passages:
-        choices.append(finish("answer", 1))
-    choices.append(finish("abstain", 0))
-    choices.append(_object(kind={"const": "clarify"}, question=statement))
-    return {"anyOf": choices}
+    answers = [finish("answer", 1)] if passages else []
+    return [
+        *answers, finish("abstain", 0),
+        _object(kind={"const": "clarify"}, question=statement),
+    ]
 
 
 def _one_line(value: object) -> object:
@@ -291,6 +317,8 @@ def parse_reply(reply: str, state: ResearchState) -> dict:
             arguments = action["arguments"]
             name = arguments["document_id"]
             arguments["document_id"] = documents.get(name, name)
+        elif action.get("kind") == "tool" and action.get("tool") in SEARCHES:
+            action["arguments"]["query"] = _one_line(action["arguments"]["query"])
         elif action.get("kind") == "tool" and action.get("tool") == "calculate":
             # A plain number is often written with an empty unit.
             for quantity in (action["arguments"].get("input"), action["arguments"].get("other")):
@@ -347,11 +375,13 @@ def _numbers(text: str) -> dict[Decimal, str]:
 def untraced_numbers(action: dict, state: ResearchState, as_of: date) -> list[str]:
     """Numbers in an answer that the question, the dates and the passages never state.
 
-    Only checked before the first calculation, so one request cannot turn into a loop.
+    Checked only while no calculation has been tried and no reply has been refused,
+    so a run is asked at most once and cannot loop on it.
     """
     if (
         action.get("kind") != "finish" or action.get("outcome") != "answer"
-        or state["calculations"]
+        or any(row["action"]["tool"] == "calculate" for row in state["tool_history"])
+        or any(not error["retryable"] for error in state["errors"])
         or sum(state["budget"]["attempts_by_request"].values()) >= MAX_TOOL_ATTEMPTS
     ):
         return []
@@ -369,6 +399,74 @@ def untraced_numbers(action: dict, state: ResearchState, as_of: date) -> list[st
 type Generate = Callable[[list[dict], dict, float], str]
 
 
+def _asker(state: ResearchState, generate: Generate) -> Callable[[list[dict], dict], str]:
+    """Model calls for one decision, sharing the run's remaining active time."""
+    deadline = time.perf_counter() + MAX_ACTIVE_SECONDS - state["budget"]["active_seconds"]
+
+    def ask(messages: list[dict], schema: dict) -> str:
+        try:
+            return generate(messages, schema, max(1.0, deadline - time.perf_counter()))
+        except (TimeoutError, ValueError, KeyError, TypeError, RecursionError):
+            raise InvalidToolCall("The model did not return a reply in time or in form.") from None
+
+    return ask
+
+
+PLAN_SYSTEM = """You plan a research procedure before seeing any result. The procedure is fixed and cannot change later: search the local documents once, search the web once, optionally do one calculation, then answer.
+
+Reply with one JSON object. local_query and web_query are short search queries for the question. needs_calculation is true only if the answer will need arithmetic or a unit conversion."""
+
+
+def _plan_schema() -> dict:
+    query = {"type": "string", "maxLength": MAX_QUERY}
+    return _object(local_query=query, web_query=query, needs_calculation={"type": "boolean"})
+
+
+def parse_plan(reply: str) -> dict:
+    try:
+        plan = json.loads(reply, object_pairs_hook=_unique_keys)
+        queries = {key: _one_line(plan[key]) for key in ("local_query", "web_query")}
+        if not all(type(q) is str and 0 < len(q) <= MAX_QUERY for q in queries.values()):
+            raise ValueError
+        if type(plan["needs_calculation"]) is not bool:
+            raise ValueError
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise InvalidToolCall("The model reply was not a usable plan.") from None
+    return {**queries, "needs_calculation": plan["needs_calculation"]}
+
+
+def single_pass_planner(as_of: date, generate: Generate) -> Planner:
+    """Fix the tools, their order and the queries before any result, then never replan.
+
+    Only calculator operands and the final claims are chosen from results. A refused
+    reply is asked for again at the same stage. An admitted call is never redone,
+    whether or not it succeeded. Use a new planner for every run.
+    """
+    plan: dict = {}
+
+    def decide(state: ResearchState) -> dict:
+        ask = _asker(state, generate)
+        if not plan:
+            request = f"Question: {state['question']}\nAs-of date: {as_of}"
+            if state["errors"]:
+                request += "\n\nYour last reply was refused. Reply with the plan."
+            plan.update(parse_plan(ask([
+                {"role": "system", "content": PLAN_SYSTEM},
+                {"role": "user", "content": request},
+            ], _plan_schema())))
+        done = {row["action"]["tool"] for row in state["tool_history"]}
+        for tool, query in zip(SEARCHES, ("local_query", "web_query"), strict=True):
+            if tool not in done:
+                return {"kind": "tool", "tool": tool, "arguments": {"query": plan[query]}}
+        if plan["needs_calculation"] and "calculate" not in done:
+            schema = {"anyOf": [_calculation()]}
+        else:
+            schema = {"anyOf": _closing(state)}
+        return parse_reply(ask(build_messages(state, as_of), schema), state)
+
+    return Planner((), decide, answer_kind="cited")
+
+
 def model_planner(as_of: date, generate: Generate) -> Planner:
     """A cited planner for one run's as-of date. Model failures become refused proposals.
 
@@ -377,16 +475,7 @@ def model_planner(as_of: date, generate: Generate) -> Planner:
     """
 
     def decide(state: ResearchState) -> dict:
-        deadline = time.perf_counter() + MAX_ACTIVE_SECONDS - state["budget"]["active_seconds"]
-
-        def ask(messages: list[dict], schema: dict) -> str:
-            try:
-                return generate(messages, schema, max(1.0, deadline - time.perf_counter()))
-            except (TimeoutError, ValueError, KeyError, TypeError, RecursionError):
-                raise InvalidToolCall(
-                    "The model did not return a reply in time or in form."
-                ) from None
-
+        ask = _asker(state, generate)
         messages = build_messages(state, as_of)
         reply = ask(messages, action_schema(state))
         action = parse_reply(reply, state)

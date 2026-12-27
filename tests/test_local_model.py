@@ -288,3 +288,30 @@ def test_the_runner_only_accepts_development_ids(monkeypatch, capsys):
     monkeypatch.setattr(run_model, "model_digest", lambda: pytest.fail("Contacted the server"))
     assert run_model.main(["final-001"]) == 2
     assert "development" in capsys.readouterr().err
+
+
+def test_a_run_is_asked_to_calculate_at_most_once():
+    bad = tool("calculate", operation="add",
+               input={"value": 1, "unit": "m"}, other={"value": 1, "unit": "s"})
+    state, _, sent = run([
+        *SEARCHED, finish("It covers 987654 m^2.", "E1"), bad,
+        finish("It covers 987654 m^2.", "E1"),
+    ])
+    assert state["status"] == "completed", state["stop_reason"]
+    assert len(sent) == 5 and not state["calculations"]
+
+
+def test_a_server_error_on_one_request_is_not_a_missing_server(monkeypatch):
+    class Opener:
+        def __init__(self, code):
+            self.code = code
+
+        def open(self, request, timeout):
+            raise urllib.error.HTTPError(request.full_url, self.code, "x", None, None)
+
+    for code, expected in ((500, ValueError), (404, local_model.ModelUnavailable)):
+        monkeypatch.setattr(
+            local_model.urllib.request, "build_opener", lambda *_, code=code: Opener(code)
+        )
+        with pytest.raises(expected):
+            local_model.OllamaModel()([], {}, 1.0)

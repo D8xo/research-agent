@@ -27,6 +27,22 @@ from .rubric import Rubric, load_rubric
 from .scoring import _audit, score
 
 
+def reported(tools: CaseResources, state: ResearchState) -> tuple[str, list[Claim]]:
+    """What the run told the user, with citations mapped to the case's source IDs."""
+    if state["status"] == "completed":
+        rows = {row["evidence_id"]: row for row in state["evidence"]}
+        return state["outcome"], [
+            Claim(
+                text=claim["text"],
+                citations=[tools.source_id(rows[key]) for key in claim["citations"]],
+            )
+            for claim in state["claims"]
+        ]
+    if state["status"] == "waiting":
+        return "clarify", [Claim(text=state["next_action"]["question"], citations=[])]
+    return "failed", []
+
+
 def observe(case: DevelopmentInput, tools: CaseResources, state: ResearchState) -> Trial:
     """Turn a finished run into the scorer's record, with the case's own source IDs."""
     seconds = {event["step"]: event["duration_seconds"] for event in state["trace"]}
@@ -55,22 +71,7 @@ def observe(case: DevelopmentInput, tools: CaseResources, state: ResearchState) 
             duration_seconds=seconds.get(step, 0.0), sources=sources, calculation=calculation,
         ))
 
-    if state["status"] == "completed":
-        rows = {row["evidence_id"]: row for row in state["evidence"]}
-        outcome = state["outcome"]
-        claims = [
-            Claim(
-                text=claim["text"],
-                citations=[tools.source_id(rows[key]) for key in claim["citations"]],
-            )
-            for claim in state["claims"]
-        ]
-    elif state["status"] == "waiting":
-        outcome = "clarify"
-        claims = [Claim(text=state["next_action"]["question"], citations=[])]
-    else:
-        outcome, claims = "failed", []
-
+    outcome, claims = reported(tools, state)
     return Trial(
         case_id=case.case_id, run_id=state["run_id"], outcome=outcome, claims=claims,
         attempts=attempts, steps=state["step_count"],

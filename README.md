@@ -513,6 +513,33 @@ match a reviewed wording exactly, so free text normally needs the wording review
 in `benchmarks/protocol-v2.md`. Recovery cases run here without their scheduled
 failure or stop.
 
+## Rehearse the three configurations
+
+This runs the development cases through all three configurations with the local
+model, including the scheduled timeouts and process stops. On an Apple M2 it
+takes about half an hour for all 20 cases. Keep the Mac on power with Low Power
+Mode off.
+
+```sh
+.venv/bin/python -B -m benchmarks.rehearsal --out ~/rehearsal.jsonl
+.venv/bin/python -B -m benchmarks.rehearsal dev-019
+```
+
+| Name | Configuration |
+|---|---|
+| `fixed` | Single-pass. It writes both search queries and decides whether to calculate before seeing any result, and never replans. |
+| `adaptive` | Chooses each step from the results, in memory. |
+| `persistent` | Adaptive with a fresh checkpoint database outside the project. A stopped run resumes in a new process. |
+
+The model is reloaded before every run, so no run reuses another's cached
+prompt. The `--out` file must be new. It gets the configuration first, then each
+trial as soon as it finishes, then the summary. A stop is simulated at the save
+boundary rather than by killing the process.
+
+The summary counts finished runs, right outcomes, required citations, calculator
+results, survived interruptions and time. `strict_scorer_passes` needs a
+reviewed wording, so it is not a final score.
+
 ## Tool requests and limits
 
 Every proposed tool action has `kind="tool"`, a tool name and an arguments

@@ -1,6 +1,6 @@
 """Pair one observed trial per configuration and development case before scoring."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import combinations, pairwise
 
@@ -60,6 +60,7 @@ def _paired(left: dict[str, Score], right: dict[str, Score]) -> dict:
 
 def compare(
     cases: Sequence[tuple[DevelopmentInput, Rubric]], results: Sequence[Result],
+    *, fingerprint: Callable = fingerprint,
 ) -> dict:
     """Reject incomplete or unmatched designs. Retain every failed run in a valid design."""
     inputs = {case.case_id: (case, key) for case, key in cases}
