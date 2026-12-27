@@ -17,6 +17,20 @@ class SearchHit(TypedDict):
     evidence: Evidence
 
 
+def fit_tfidf(texts: list[str]):
+    """Return a vectorizer and matrix, or no matrix when no text has a searchable word."""
+    vectorizer = TfidfVectorizer(
+        stop_words="english",
+        ngram_range=(1, 2),
+        # Keep decimal measurements such as 2.5 and single-letter units.
+        token_pattern=r"(?u)\b(?:\d+(?:\.\d+)+|\w+)\b",
+    )
+    # Even nonempty texts can contain only punctuation and stop words.
+    analyze = vectorizer.build_analyzer()
+    matrix = vectorizer.fit_transform(texts) if any(map(analyze, texts)) else None
+    return vectorizer, matrix
+
+
 class TfidfIndex:
     """Build once per approved snapshot. Rebuild when documents or permissions change."""
 
@@ -30,17 +44,7 @@ class TfidfIndex:
             f"{doc.title} {section.section_id.replace('_', ' ')} {section.text}"
             for doc, section in self._passages
         ]
-        self._vectorizer = TfidfVectorizer(
-            stop_words="english",
-            ngram_range=(1, 2),
-            # Keep decimal measurements such as 2.5 and single-letter units.
-            token_pattern=r"(?u)\b(?:\d+(?:\.\d+)+|\w+)\b",
-        )
-        # Even a nonempty registry can contain only punctuation and stop words.
-        analyze = self._vectorizer.build_analyzer()
-        self._matrix = (
-            self._vectorizer.fit_transform(texts) if any(map(analyze, texts)) else None
-        )
+        self._vectorizer, self._matrix = fit_tfidf(texts)
 
     def _search(self, args: SearchArgs) -> list[SearchHit]:
         if self._matrix is None:

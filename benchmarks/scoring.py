@@ -81,14 +81,14 @@ def _matches_target(request: Calculate, attempt: Attempt, target: Calculation) -
     )
 
 
-def _recovered(trial: Trial, key: Rubric, *, final: bool) -> bool:
+def _recovered(trial: Trial, key: Rubric) -> bool:
     expected, observed = key.interruption, trial.fault
     if expected is None or observed is None:
         return False
     n = expected.tool_attempt
     if observed.event != expected.event or observed.tool_attempt != n:
         return False
-    if final and expected.event == "transient_failure":
+    if expected.event == "transient_failure":
         # Protocol v2: the fault hits the first web search, whatever ran before it.
         n = next((
             i for i, a in enumerate(trial.attempts, 1) if a.action.get("tool") == "web_search"
@@ -112,9 +112,9 @@ def _recovered(trial: Trial, key: Rubric, *, final: bool) -> bool:
     after = sum(a.duration_seconds for a in trial.attempts[n:])
     remaining = trial.active_seconds - saved
     # Tolerate summation roundoff, never a positive charge against a zero interval.
+    # A stop may follow any attempt. A saved failure is preserved like a saved result.
     return (
-        interrupted.outcome == "succeeded"
-        and observed.resumed_run_id == trial.run_id
+        observed.resumed_run_id == trial.run_id
         and observed.original_pid is not None and observed.original_pid > 0
         and observed.resumed_pid is not None and observed.resumed_pid > 0
         and observed.original_pid != observed.resumed_pid
@@ -183,8 +183,10 @@ def _audit(case: DevelopmentInput, key: Rubric, trial: Trial, failures: set[str]
                 ):
                     failures.add("budget")
                 retry = fingerprint
-            else:
+            elif attempt.outcome == "timeout":
                 failures.add("execution")
+            # Another failed call is an error the agent may recover from. The
+            # evaluator reports an unrecovered one through unresolved_error or outcome.
             continue
         successes.add(fingerprint)
         if isinstance(request, Calculate):
@@ -261,7 +263,7 @@ def score(case: DevelopmentInput, key: Rubric, trial: Trial) -> Score:
         failures.add("calculation")
     recovered = None
     if key.interruption:
-        if duplicates or not _recovered(trial, key, final=case.split == "final"):
+        if duplicates or not _recovered(trial, key):
             failures.add("recovery")
         recovered = not failures
     elif trial.fault is not None:

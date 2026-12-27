@@ -1,9 +1,9 @@
-"""Replay recorded search responses offline. URLs and passages are data only."""
+"""Search captured pages offline. URLs and passages are data only."""
 
 from datetime import date, datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import (
     BaseModel,
@@ -14,11 +14,13 @@ from pydantic import (
     TypeAdapter,
     model_validator,
 )
+from sklearn.metrics.pairwise import cosine_similarity
 
 from ._samples import Text, Title, parse_sample, read_sample
 from .contracts import Identifier, InvalidToolCall, SearchArgs, WebSearch, validate_tool_action
 from .limits import WEB_TIMEOUT_SECONDS
 from .state import Evidence
+from .vector_search import fit_tfidf
 
 _SAMPLE = Path(__file__).with_name("sample_web_search.json")
 
@@ -76,6 +78,7 @@ class _Recordings(_Record):
 
 
 _RECORDINGS = TypeAdapter(_Recordings)
+_PAGES = TypeAdapter(Annotated[tuple[_Source, ...], Field(max_length=4096)])
 
 
 class RecordedWebSearch:
@@ -136,6 +139,50 @@ class RecordedWebSearch:
         ]
 
 
+class RankedWebSearch:
+    """Answer any valid query from fixed captured pages, most relevant first.
+
+    Every page is a result for every query, up to the limit. Pages that share no
+    words with the query follow the matching ones. Ties go by source ID.
+    """
+
+    def __init__(self, data: bytes):
+        try:
+            records = parse_sample(data, _PAGES)
+            sources = {source.source_id: source for source in records}
+            if len(sources) != len(records):
+                raise ValueError("Duplicate web source ID.")
+        except (ValueError, RecursionError):
+            raise ValueError("Invalid web sources.") from None
+
+        # The order the caller supplied must not influence the ranking.
+        self._sources = tuple(sources[key] for key in sorted(sources))
+        self._vectorizer, self._matrix = fit_tfidf(
+            [f"{source.title} {source.text}" for source in self._sources]
+        )
+
+    def _window(self, args: SearchArgs) -> list[Evidence]:
+        order = range(len(self._sources))
+        if self._matrix is not None:
+            query = self._vectorizer.transform([args.query])
+            scores = cosine_similarity(query, self._matrix)[0]
+            # The sort is stable. Rounding keeps equal matches tied despite float noise.
+            order = sorted(order, key=lambda row: -round(float(scores[row]), 12))
+        return [self._sources[row].evidence() for row in order[:args.limit]]
+
+    def supports(self, args: SearchArgs, passage: Evidence) -> bool:
+        """Check a citation against the result window for its query."""
+        return passage in self._window(args)
+
+    def matches_response(self, args: SearchArgs, rows: list[Evidence]) -> bool:
+        """Require the entire requested window, in ranked order."""
+        return rows == self._window(args)
+
+    def _search(self, args: SearchArgs, timeout_seconds: float) -> list[Evidence]:
+        # Local ranking takes no simulated time. The harness injects timeouts.
+        return self._window(args)
+
+
 def load_sample_web_search() -> RecordedWebSearch:
     """Load the bundled fictional recordings once, before running a search."""
     return RecordedWebSearch(read_sample(_SAMPLE))
@@ -144,10 +191,10 @@ def load_sample_web_search() -> RecordedWebSearch:
 def web_search(
     action: object,
     *,
-    provider: RecordedWebSearch,
+    provider: RecordedWebSearch | RankedWebSearch,
     timeout_seconds: float = WEB_TIMEOUT_SECONDS,
 ) -> list[Evidence]:
-    """Replay a validated query under the caller's remaining search budget."""
+    """Run a validated query under the caller's remaining search budget."""
     request = validate_tool_action(action)
     if not isinstance(request, WebSearch):
         raise InvalidToolCall("Expected a web_search request.")

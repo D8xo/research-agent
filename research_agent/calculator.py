@@ -102,7 +102,8 @@ def evaluate(args: CalculationArgs) -> Calculation:
             value = operation(value, _operand(args.other, args.operation))
             expression = f"({expression}) {symbol} ({_label(inputs[1])})"
         result = _result(value, args)
-    except (ArithmeticError, PintError, ValueError):
+    # Pint raises AttributeError for some logarithmic unit combinations.
+    except (ArithmeticError, AttributeError, PintError, ValueError):
         raise InvalidToolCall(
             "Cannot represent this calculation. Check the values and target unit."
         ) from None

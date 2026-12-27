@@ -41,13 +41,14 @@ _COLLECTION = TypeAdapter(Annotated[tuple[Document, ...], Field(max_length=1024)
 class DocumentRegistry:
     """A validated snapshot of the documents approved by the application."""
 
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes, *, allow_empty: bool = False):
+        """Only an isolated test case without local sources may allow an empty collection."""
         try:
             documents = parse_sample(data, _COLLECTION)
         except (ValueError, RecursionError):
             raise ValueError("Invalid document collection.") from None
 
-        if not documents:
+        if not documents and not allow_empty:
             raise ValueError("Empty document collection.")
         # The index repeats each document title once per section.
         if sum(len(doc.sections) for doc in documents) > 4096:

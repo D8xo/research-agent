@@ -16,10 +16,11 @@ MARKER = "private-marker"
 
 
 def source(sid, kind):
-    locator = f"https://placeholder.example/{sid}" if kind == "web" else f"{sid}#notes"
+    label = f"x{sid}"  # A source ID may not appear in the fields the agent reads.
+    locator = f"https://placeholder.example/{label}" if kind == "web" else f"{label}#notes"
     return {
-        "source_id": sid, "kind": kind, "title": f"{MARKER} title {sid}", "locator": locator,
-        "text": f"{MARKER} placeholder passage {sid}.",
+        "source_id": sid, "kind": kind, "title": f"{MARKER} title {label}", "locator": locator,
+        "text": f"{MARKER} placeholder passage {label}.",
         "published_on": "2020-01-01", "captured_on": "2020-01-02",
     }
 
@@ -45,7 +46,7 @@ def case(category, n=4, *, event="transient_failure"):
     elif category == "synthesis":
         points = [point(local, f"{tag}a"), point(web, f"{tag}b")]
     elif category == "calculation":
-        sources[1]["text"] = f"{MARKER} placeholder passage {web} states {number} m."
+        sources[1]["text"] = f"{MARKER} placeholder passage x{web} states {number} m."
         calculation = {
             "arguments": {"input": {"value": number, "unit": "m"}, "target": "cm"},
             "value": number * 100, "unit": "cm", "absolute_tolerance": 0.01,
@@ -387,3 +388,10 @@ def test_the_demo_question_cannot_return():
     row = case("freshness")
     row["question"] = final_set._DEMO_QUESTION
     assert any("development material" in problem for problem in problems_for([row]))
+
+
+@pytest.mark.parametrize("field", ["title", "text"])
+def test_a_source_id_cannot_appear_where_the_agent_reads(field):
+    row = case("freshness")
+    row["sources"][0][field] += f" {row['sources'][0]['source_id']}"
+    assert any("source_id must not appear" in problem for problem in problems_for([row]))

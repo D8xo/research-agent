@@ -150,3 +150,12 @@ def test_failed_calculation_charges_attempt_without_publishing_a_result():
     assert state["calculations"] == []
     assert state["step_count"] == state["budget"]["no_progress_steps"] == 1
     assert sum(state["budget"]["attempts_by_request"].values()) == 1
+
+
+def test_unusual_unit_combinations_fail_as_invalid_requests():
+    with pytest.raises(InvalidToolCall):
+        calculate({"kind": "tool", "tool": "calculate", "arguments": {
+            "operation": "subtract",
+            "input": {"value": 1e308, "unit": "octave"},
+            "other": {"value": 1e308, "unit": "1/B"},
+        }})

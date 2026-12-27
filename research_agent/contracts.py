@@ -18,9 +18,12 @@ from pydantic import (
     model_validator,
 )
 
-from .state import Action, ClarifyAction, FinishAction, ToolAction
+from .state import Action, AnswerClaim, ClarifyAction, FinishAction, ToolAction
 
 type DocumentAccess = Mapping[str, Set[str]]
+MAX_CLAIMS = 10
+MAX_CLAIM_TEXT = 1000
+MAX_CLAIM_CITATIONS = 10
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
 UnitName = Annotated[
     str,
@@ -188,8 +191,59 @@ def validate_tool_action(
     return request
 
 
-def validate_action(action: object, *, documents: DocumentAccess | None = None) -> Action:
-    """Admit exactly one decision and retain only normalized, JSON-compatible fields."""
+def validate_finish(action: object, evidence: Set[str]) -> FinishAction:
+    """Bound a cited finish. Claims may only cite evidence IDs this run collected."""
+    if type(action) is not dict or len(action) != 3 or set(action) != {
+        "kind", "outcome", "claims",
+    }:
+        raise InvalidToolCall("A finish needs exactly kind, outcome and claims.")
+    outcome, claims = action["outcome"], action["claims"]
+    if type(action["kind"]) is not str or action["kind"] != "finish" or (
+        type(outcome) is not str or outcome not in ("answer", "abstain")
+    ):
+        raise InvalidToolCall("The finish outcome must be answer or abstain.")
+    if type(claims) is not list or not 1 <= len(claims) <= MAX_CLAIMS:
+        raise InvalidToolCall(f"A finish needs 1 to {MAX_CLAIMS} claims.")
+
+    checked = []
+    for claim in claims:
+        if type(claim) is not dict or len(claim) != 2 or set(claim) != {"text", "citations"}:
+            raise InvalidToolCall("Each claim needs exactly text and citations.")
+        text, citations = claim["text"], claim["citations"]
+        if (
+            type(text) is not str or len(text) > MAX_CLAIM_TEXT
+            or not text.isprintable() or not text.strip()
+        ):
+            raise InvalidToolCall(
+                f"Claim text must be 1 to {MAX_CLAIM_TEXT} printable characters on one line."
+            )
+        if (
+            type(citations) is not list or len(citations) > MAX_CLAIM_CITATIONS
+            or any(type(item) is not str for item in citations)
+            or len(set(citations)) != len(citations)
+        ):
+            raise InvalidToolCall(
+                f"Citations must be a list of up to {MAX_CLAIM_CITATIONS} distinct evidence IDs."
+            )
+        if any(item not in evidence for item in citations):
+            raise InvalidToolCall("Cite only evidence IDs collected in this run.")
+        if outcome == "answer" and not citations:
+            raise InvalidToolCall("Every claim in an answer needs a citation.")
+        checked.append(AnswerClaim(text=text.strip(), citations=list(citations)))
+    return FinishAction(kind="finish", outcome=outcome, claims=checked)
+
+
+def validate_action(
+    action: object, *, documents: DocumentAccess | None = None, evidence: Set[str] | None = None
+) -> Action:
+    """Admit exactly one decision and retain only normalized, JSON-compatible fields.
+
+    Passing the collected evidence IDs selects the cited finish with claims.
+    """
+    if evidence is not None and type(action) is dict:
+        kind = action.get("kind")
+        if type(kind) is str and kind == "finish":
+            return validate_finish(action, evidence)
     # A control decision has at most two fields. Tool validation below
     # performs the same shape check for all other proposals.
     if type(action) is dict and len(action) <= 2:

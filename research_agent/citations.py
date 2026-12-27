@@ -8,7 +8,8 @@ from pydantic import TypeAdapter
 
 from .calculator import display_number, evaluate
 from .contracts import (
-    Calculate, GetDocument, ToolRequest, VectorSearch, WebSearch, validate_tool_action,
+    Calculate, GetDocument, ToolRequest, VectorSearch, WebSearch, validate_finish,
+    validate_tool_action,
 )
 from .documents import DocumentRegistry, section_evidence
 from .limits import (
@@ -160,6 +161,15 @@ def _check_records(
         or dict(admitted) != state["budget"]["attempts_by_request"]
     ):
         raise VerificationError("The saved requests do not match the admitted calls.")
+    _check_outputs(state, requests, registry, provider)
+    return requests
+
+
+def _check_outputs(
+    state: ResearchState, requests: dict[int, ToolRequest],
+    registry: DocumentRegistry, provider: RecordedWebSearch,
+) -> None:
+    """Match every stored calculation and passage to the successful call that made it."""
     calculations = [req for req in requests.values() if isinstance(req, Calculate)]
     if len(calculations) != len(state["calculations"]):
         raise VerificationError("Missing or extra calculation.")
@@ -182,7 +192,86 @@ def _check_records(
             valid = False
         if not valid:
             raise VerificationError("A passage does not match its recorded source.")
-    return requests
+
+
+def _check_cited_records(
+    state: ResearchState, planner: Planner, registry: DocumentRegistry,
+    provider: RecordedWebSearch,
+) -> None:
+    """Every failed call and refused proposal leaves one error. Failures support nothing."""
+    errors = {row["step"]: row for row in state["errors"]}
+    steps = [row["step"] for row in state["errors"]]
+    if (
+        len(errors) != len(steps) or steps != sorted(steps)
+        or any(not 1 <= step <= state["step_count"] for step in steps)
+    ):
+        raise VerificationError("Invalid error history.")
+
+    requests: dict[int, ToolRequest] = {}
+    admitted = Counter()
+    retry = None
+    previous = 0
+    for attempt in state["tool_history"]:
+        step = attempt["step"]
+        action = attempt["action"]
+        if not previous < step <= state["step_count"]:
+            raise VerificationError("Invalid tool history.")
+        if retry is not None and (step != previous + 1 or action != retry):
+            raise VerificationError("A retry must repeat the same request immediately.")
+        request = validate_tool_action(action, documents=registry.access)
+        key = request_fingerprint(request)
+        admitted[key] += 1
+        previous = step
+        retry = None
+        error = errors.pop(step, None)
+        if attempt["outcome"] == "succeeded":
+            if error is not None:
+                raise VerificationError("A successful call cannot have an error.")
+            requests[step] = request
+        elif error is None:
+            raise VerificationError("A failed call has no recorded error.")
+        elif error["retryable"] and planner.retry_web_timeouts and isinstance(request, WebSearch):
+            if error != web_timeout_error(step):
+                raise VerificationError("Invalid timeout record.")
+            if admitted[key] <= MAX_RETRIES:
+                retry = action
+
+    if (
+        retry is not None
+        or any(row["retryable"] for row in errors.values())  # Refused proposals remain.
+        or state["completed_tasks"] != [request.tool for request in requests.values()]
+        or len(state["tool_history"]) > MAX_TOOL_ATTEMPTS
+        or any(count > 1 + MAX_RETRIES for count in admitted.values())
+        or dict(admitted) != state["budget"]["attempts_by_request"]
+    ):
+        raise VerificationError("The saved requests do not match the admitted calls.")
+    _check_outputs(state, requests, registry, provider)
+
+
+def _cited_answer(state: ResearchState) -> tuple[str, list[Citation]]:
+    """Structural support only. Whether a passage entails a claim is judged elsewhere."""
+    rows = {row["evidence_id"]: row for row in state["evidence"]}
+    outcome = state.get("outcome")
+    claims = state.get("claims")
+    finish = validate_finish(
+        {"kind": "finish", "outcome": outcome, "claims": claims}, rows.keys()
+    )
+    if finish["claims"] != claims:
+        raise VerificationError("Claims were not stored in their validated form.")
+
+    cited = list(dict.fromkeys(key for claim in claims for key in claim["citations"]))
+    lines = [] if outcome == "answer" else ["The collected evidence does not support an answer."]
+    lines += [
+        " ".join([claim["text"], *(f"[{key}]" for key in claim["citations"])]) for claim in claims
+    ]
+    if cited:
+        lines += ["", "Sources"]
+        # A title may contain line breaks. Keep each source on its own single line.
+        lines += [f"[{key}] {' '.join(rows[key]['title'].split())} ({rows[key]['source']})"
+                  for key in cited]
+    return "\n".join(lines), [
+        Citation(evidence_id=key, quote=rows[key]["text"]) for key in cited
+    ]
 
 
 def check_tariff_results(
@@ -264,9 +353,22 @@ def _workshop_answer(
 def checked_answer(
     state: ResearchState, planner: Planner, registry: DocumentRegistry, provider: RecordedWebSearch
 ) -> tuple[str | None, list[Citation]]:
-    """Build the only supported answer for this run. Never use planner-supplied prose."""
+    """Build the only supported answer for this run.
+
+    Cited runs render the planner's bounded claims. Other runs never use planner prose.
+    """
     try:
         checked = _STATE.validate_python(state, strict=True)
+        if planner.answer_kind == "cited":
+            if (
+                checked != state
+                or state["stop_reason"] is not None
+                or state["step_count"] > MAX_STEPS
+                or state["plan"]
+            ):
+                raise VerificationError("Incomplete run.")
+            _check_cited_records(state, planner, registry, provider)
+            return _cited_answer(state)
         if (
             checked != state
             or state["stop_reason"] is not None

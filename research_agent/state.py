@@ -1,6 +1,6 @@
 """Data shared between research steps. Keep stored values JSON-compatible."""
 
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 from uuid import uuid4
 
 
@@ -11,7 +11,9 @@ type ToolName = Literal["web_search", "vector_search", "get_document", "calculat
 type TraceNode = Literal["decide"] | ToolName
 type TraceOutcome = Literal[
     "selected", "succeeded", "retry", "waiting", "completed", "insufficient", "failed",
+    "rejected", "error",  # Cited runs only: a refused proposal, a recoverable tool failure.
 ]
+type Outcome = Literal["answer", "abstain"]
 
 
 class TraceEvent(TypedDict):
@@ -36,8 +38,18 @@ class ClarifyAction(TypedDict):
     question: str
 
 
+class AnswerClaim(TypedDict):
+    """One statement and the collected evidence IDs offered for it."""
+
+    text: str
+    citations: list[str]
+
+
 class FinishAction(TypedDict):
     kind: Literal["finish"]
+    # Present only in cited runs.
+    outcome: NotRequired[Outcome]
+    claims: NotRequired[list[AnswerClaim]]
 
 
 type Action = ToolAction | ClarifyAction | FinishAction
@@ -105,6 +117,9 @@ class ResearchState(TypedDict):
     status: Literal["running", "waiting", "completed", "insufficient", "failed"]
     stop_reason: str | None
     final_answer: str | None
+    # Set when a cited run finishes. Older checkpoints do not have these keys.
+    outcome: NotRequired[Outcome]
+    claims: NotRequired[list[AnswerClaim]]
 
 
 def create_initial_state(question: str) -> ResearchState:

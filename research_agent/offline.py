@@ -11,12 +11,20 @@ from .uncertainty import power_kw, tariff_rate
 
 @dataclass(frozen=True, slots=True)
 class Planner:
-    """The application supplies the plan. Each decision is validated by the graph."""
+    """The application supplies the plan. Each decision is validated by the graph.
+
+    A "cited" planner has no fixed plan. It chooses tools until it finishes with
+    claims, and only the run limits bound it.
+    """
 
     tasks: tuple[str, ...]
     decide: Callable[[ResearchState], object]
-    answer_kind: Literal["records", "workshop_cost"] = "records"
+    answer_kind: Literal["records", "workshop_cost", "cited"] = "records"
     retry_web_timeouts: bool = True
+
+    def __post_init__(self) -> None:
+        if self.answer_kind == "cited" and self.tasks:
+            raise ValueError("A cited planner has no fixed tasks.")
 
 
 TARIFF_QUERY = "Birch Quay workshop electricity rates"

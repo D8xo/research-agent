@@ -14,16 +14,19 @@ from .citations import (
     ConflictingEvidence, VerificationError, calculation_record, check_tariff_results,
     checked_answer, collect_passages,
 )
-from .contracts import Calculate, InvalidToolCall, VectorSearch, WebSearch, validate_action
+from .contracts import (
+    Calculate, InvalidToolCall, VectorSearch, WebSearch, validate_action, validate_tool_action,
+)
 from .documents import DocumentRegistry, get_document, load_sample_registry
 from .limits import (
-    MAX_NO_PROGRESS, MAX_STEPS, LimitReached, Step, run_step, validate_budget,
-    validate_saved_budget, web_retry_stop, web_timeout_error,
+    MAX_NO_PROGRESS, MAX_RETRIES, MAX_STEPS, RETRY_LIMIT_REASON, LimitReached, Step,
+    request_fingerprint, run_step, validate_budget, validate_saved_budget, web_retry_stop,
+    web_timeout_error,
 )
 from .offline import WORKSHOP_PLANNER, Planner
 from .state import (
-    Calculation, Evidence, ResearchState, ToolAttempt, ToolName, TraceEvent, TraceNode,
-    TraceOutcome,
+    Action, Calculation, Evidence, ResearchError, ResearchState, ToolAttempt, ToolName,
+    TraceEvent, TraceNode, TraceOutcome,
 )
 from .uncertainty import workshop_issue
 from .vector_search import TfidfIndex, vector_search
@@ -34,6 +37,8 @@ type StepNode = Callable[[ResearchState], ResearchState]
 _EXPECTED_ERRORS = (
     InvalidToolCall, LimitReached, MissingRecording, TimeoutError, VerificationError,
 )
+# A cited run may try something else after these. Limits and unverified sources stay fatal.
+_RECOVERABLE = (InvalidToolCall, MissingRecording, TimeoutError)
 
 
 def _fail(state: ResearchState, error: Exception) -> ResearchState:
@@ -66,7 +71,8 @@ def _fail(state: ResearchState, error: Exception) -> ResearchState:
 def _route(state: ResearchState) -> str:
     action = state["next_action"]
     if action is None:
-        return END
+        # A running state without an action follows a refused proposal.
+        return "decide" if state["status"] == "running" else END
     return action["tool"] if action["kind"] == "tool" else action["kind"]
 
 
@@ -89,16 +95,9 @@ def _plan_complete(state: ResearchState) -> bool:
     return bool(state["plan"]) and state["completed_tasks"] == state["plan"]
 
 
-def _finish(state: ResearchState) -> dict:
-    complete = _plan_complete(state)
-    return {
-        "status": "completed" if complete else "insufficient",
-        "stop_reason": None if complete else "The available evidence did not complete the plan.",
-        "next_action": None,
-    }
-
-
-def _transition(node: TraceNode, state: ResearchState) -> tuple[TraceOutcome, TraceNode | None]:
+def _transition(
+    node: TraceNode, state: ResearchState, complete: Callable[[ResearchState], bool]
+) -> tuple[TraceOutcome, TraceNode | None]:
     """Describe the validated route without retaining the proposal or any free text."""
     status = state["status"]
     if status in ("failed", "insufficient"):
@@ -107,17 +106,20 @@ def _transition(node: TraceNode, state: ResearchState) -> tuple[TraceOutcome, Tr
     if node != "decide":
         if action is not None:
             return "retry", "web_search"
-        return "succeeded", "decide"
+        failed = state["tool_history"][-1]["outcome"] == "failed"
+        return ("error" if failed else "succeeded"), "decide"
     if action is None:
-        return "failed", None
+        return "rejected", "decide"
     if action["kind"] == "tool":
         return "selected", action["tool"]
     if action["kind"] == "clarify":
         return "waiting", None
-    return ("completed" if _plan_complete(state) else "insufficient"), None
+    return ("completed" if complete(state) else "insufficient"), None
 
 
-def _traced(node: TraceNode, run: StepNode) -> StepNode:
+def _traced(
+    node: TraceNode, run: StepNode, complete: Callable[[ResearchState], bool]
+) -> StepNode:
     def execute(state: ResearchState) -> ResearchState:
         # Native resume can deliver an older checkpoint directly to the node.
         if "trace" not in state:
@@ -126,7 +128,7 @@ def _traced(node: TraceNode, run: StepNode) -> StepNode:
         if result["step_count"] == state["step_count"]:
             return result  # Admission stopped before the step began.
 
-        outcome, next_node = _transition(node, result)
+        outcome, next_node = _transition(node, result, complete)
         attempts = len(result["tool_history"])
         elapsed = result["budget"]["active_seconds"] - state["budget"]["active_seconds"]
         # Commit the event with the step's output, including pending SQLite writes.
@@ -152,6 +154,7 @@ class OfflineGraph:
         _checkpointer: BaseCheckpointSaver | None = None,
     ):
         self._planner = planner
+        self._cited = planner.answer_kind == "cited"
         self._registry = registry if registry is not None else load_sample_registry()
         index = TfidfIndex(self._registry)
         self._provider = provider if provider is not None else load_sample_web_search()
@@ -181,16 +184,20 @@ class OfflineGraph:
         self._tool_nodes = tuple(handlers)
         builder = StateGraph(ResearchState)
         builder.add_edge(START, "decide")
-        builder.add_node("decide", _traced("decide", self._decide))
+        builder.add_node("decide", _traced("decide", self._decide, self._complete))
         builder.add_node("clarify", _clarify)
-        builder.add_node("finish", _finish)
+        builder.add_node("finish", self._finish)
         for name, handler in handlers.items():
-            builder.add_node(name, _traced(name, self._tool_node(name, handler)))
+            builder.add_node(
+                name, _traced(name, self._tool_node(name, handler), self._complete)
+            )
             routes = ["decide", END]
             if name == "web_search":
                 routes.append("web_search")
             builder.add_conditional_edges(name, _after_tool, routes)
-        builder.add_conditional_edges("decide", _route, [*handlers, "clarify", "finish", END])
+        builder.add_conditional_edges(
+            "decide", _route, [*handlers, "decide", "clarify", "finish", END]
+        )
         builder.add_edge("clarify", END)
         builder.add_edge("finish", END)
         self._graph = builder.compile(checkpointer=_checkpointer)
@@ -264,45 +271,129 @@ class OfflineGraph:
         return (
             state["status"] == "completed"
             and state["next_action"] is None
-            and bool(citations)
+            # An abstention may cite nothing. Cited answers are checked claim by claim.
+            and (self._cited or bool(citations))
             and state["citations"] == citations
             and state["final_answer"] == answer
         )
+
+    def _complete(self, state: ResearchState) -> bool:
+        # A cited run stores an outcome only after its claims have been checked.
+        return "outcome" in state if self._cited else _plan_complete(state)
+
+    def _finish(self, state: ResearchState) -> dict:
+        complete = self._complete(state)
+        return {
+            "status": "completed" if complete else "insufficient",
+            "stop_reason": None if complete else "The available evidence did not complete the plan.",
+            "next_action": None,
+        }
+
+    def _admit(self, proposal: object, work: ResearchState) -> Action:
+        """Refuse anything the run could not carry out, before it reaches a tool."""
+        evidence = {row["evidence_id"] for row in work["evidence"]} if self._cited else None
+        action = validate_action(proposal, documents=self._registry.access, evidence=evidence)
+        if action["kind"] == "tool":
+            if self._cited:
+                if self._attempts(action, work) > MAX_RETRIES:
+                    raise InvalidToolCall(RETRY_LIMIT_REASON)
+            elif len(work["completed_tasks"]) >= len(work["plan"]):
+                raise InvalidToolCall("There are no remaining tasks.")
+        return action
+
+    def _attempts(self, action: Action, state: ResearchState) -> int:
+        request = validate_tool_action(action, documents=self._registry.access)
+        return state["budget"]["attempts_by_request"].get(request_fingerprint(request), 0)
+
+    def _progressed(self, action: Action, state: ResearchState) -> bool:
+        if action["kind"] == "finish":
+            return True
+        if action["kind"] != "tool":
+            return False  # Repeated clarification is not progress.
+        if self._cited:
+            return not self._attempts(action, state)
+        # Resolving the initial question is progress.
+        return not state["tool_history"]
 
     def _decide(self, state: ResearchState) -> ResearchState:
         work = deepcopy(state)
         work["final_answer"] = None
         work["citations"] = []
         work["stop_reason"] = None
+        action = refused = None
         try:
             with run_step(work) as step:
                 if not work["plan"]:
                     work["plan"] = list(self._planner.tasks)
                 try:
-                    proposal = self._planner.decide(deepcopy(work))
-                except LimitReached:
-                    # Only the admission guard may supply a budget stop message.
-                    raise InvalidToolCall("Invalid planner response.") from None
-                action = validate_action(proposal, documents=self._registry.access)
-                if action["kind"] == "tool" and len(work["completed_tasks"]) >= len(work["plan"]):
-                    raise InvalidToolCall("There are no remaining tasks.")
-                if action["kind"] == "finish" and _plan_complete(work):
-                    # Verification spends the final decision's remaining time budget.
-                    work["final_answer"], work["citations"] = checked_answer(
-                        work, self._planner, self._registry, self._provider
-                    )
-                # Resolving the initial question is progress. Repeated clarification is not.
-                step.made_progress = action["kind"] == "finish" or (
-                    action["kind"] == "tool" and not state["tool_history"]
-                )
-            if action["kind"] == "clarify":
-                if work["budget"]["no_progress_steps"] >= MAX_NO_PROGRESS:
+                    try:
+                        proposal = self._planner.decide(deepcopy(work))
+                    except LimitReached:
+                        # Only the admission guard may supply a budget stop message.
+                        raise InvalidToolCall("Invalid planner response.") from None
+                    except InvalidToolCall:
+                        # A planner's own message may quote model text. Do not store it.
+                        raise InvalidToolCall("The planner could not produce an action.") from None
+                    action = self._admit(proposal, work)
+                except InvalidToolCall as error:
+                    if not self._cited:
+                        raise
+                    refused = str(error)  # Fixed application text only.
+                else:
+                    if action["kind"] == "finish" and (self._cited or _plan_complete(work)):
+                        candidate = work
+                        if self._cited:
+                            candidate = {
+                                **work, "outcome": action["outcome"],
+                                "claims": deepcopy(action["claims"]),
+                            }
+                        # Verification spends the final decision's remaining time budget.
+                        work["final_answer"], work["citations"] = checked_answer(
+                            candidate, self._planner, self._registry, self._provider
+                        )
+                    step.made_progress = self._progressed(action, state)
+            if action is not None and action["kind"] == "clarify":
+                # A cited run may always ask its first question, which is a final answer.
+                first = self._cited and not any(e["outcome"] == "waiting" for e in work["trace"])
+                if work["budget"]["no_progress_steps"] >= MAX_NO_PROGRESS and not first:
                     raise LimitReached("No progress limit reached while clarifying the question.")
                 if work["step_count"] >= MAX_STEPS:
                     raise LimitReached("Step limit reached.")
         except _EXPECTED_ERRORS as error:
             return _fail(work, error)
+        if refused is not None:
+            work["errors"].append(ResearchError(
+                step=work["step_count"], message=refused, retryable=False
+            ))
+        elif self._cited and action["kind"] == "finish":
+            # Publish only after the guard has checked the deadline on exit.
+            work["outcome"] = action["outcome"]
+            work["claims"] = deepcopy(action["claims"])
         work["next_action"] = action
+        return work
+
+    def _tool_failure(
+        self, work: ResearchState, step: Step | None, error: Exception
+    ) -> ResearchState:
+        # Only a failed admitted call is recoverable. Its attempt stays "failed".
+        if (
+            not self._cited or step is None or step.request is None
+            or not isinstance(error, _RECOVERABLE)
+        ):
+            return _fail(work, error)
+        if isinstance(error, TimeoutError):
+            message = "The operation timed out."
+        elif isinstance(error, MissingRecording):
+            message = "The search has no recorded response."
+        elif isinstance(step.request, Calculate):
+            message = "The calculation failed. Check the values and target unit."
+        else:
+            message = "The tool call failed."
+        work["errors"].append(ResearchError(
+            step=work["step_count"], message=message,
+            retryable=isinstance(error, TimeoutError),
+        ))
+        work["next_action"] = None
         return work
 
     def _tool_node(self, name: ToolName, handler: Handler) -> StepNode:
@@ -311,7 +402,7 @@ class OfflineGraph:
             action = work["next_action"]
             if (
                 not action or action.get("kind") != "tool" or action.get("tool") != name
-                or len(work["completed_tasks"]) >= len(work["plan"])
+                or (not self._cited and len(work["completed_tasks"]) >= len(work["plan"]))
             ):
                 return _fail(work, InvalidToolCall("Unexpected tool route."))
             new_evidence: list[Evidence] = []
@@ -345,20 +436,26 @@ class OfflineGraph:
                     not self._planner.retry_web_timeouts
                     or step is None or not isinstance(step.request, WebSearch)
                 ):
-                    return _fail(work, error)
+                    return self._tool_failure(work, step, error)
                 work["errors"].append(web_timeout_error(work["step_count"]))
                 if reason := web_retry_stop(work, step.request):
-                    work["status"] = "failed"
-                    work["stop_reason"] = reason
+                    # A cited run gives up on this request only, then decides again.
+                    if not (self._cited and reason == RETRY_LIMIT_REASON):
+                        work["status"] = "failed"
+                        work["stop_reason"] = reason
                     work["next_action"] = None
                 return work
             except _EXPECTED_ERRORS as error:
-                return _fail(work, error)
+                return self._tool_failure(work, step, error)
 
             # Publish only after the guard has checked the deadline on exit.
             attempt["outcome"] = "succeeded"
             work["next_action"] = None
             if isinstance(result, list):
+                if not result and self._cited:
+                    # The planner may reword the search or abstain.
+                    work["completed_tasks"].append(action["tool"])
+                    return work
                 if not result:
                     work["status"] = "insufficient"
                     work["stop_reason"] = {
@@ -373,7 +470,9 @@ class OfflineGraph:
                 })
             else:
                 work["calculations"].append(result)
-            work["completed_tasks"].append(work["plan"][len(work["completed_tasks"])])
+            work["completed_tasks"].append(
+                action["tool"] if self._cited else work["plan"][len(work["completed_tasks"])]
+            )
             if issue:
                 work["status"] = "insufficient"
                 work["stop_reason"] = issue

@@ -263,6 +263,10 @@ def _source_problems(case: FinalCase) -> Iterator[str]:
             yield f"{name} the text must be a single printable line."
         if source.kind == "local" and source.published_on is None:
             yield f"{name} a local source requires published_on."
+        # The agent sees these fields, while source IDs stay with the scorer.
+        visible = f"{source.title} {source.locator} {source.text}".casefold()
+        if re.search(rf"(?<![a-z0-9]){re.escape(source.source_id.casefold())}(?![a-z0-9])", visible):
+            yield f"{name} the source_id must not appear in the title, locator or text."
         if _normalized(source.title) in titles:
             yield f"{name} the title repeats another title in this case."
         if _normalized(source.locator) in locators:

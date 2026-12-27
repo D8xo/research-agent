@@ -94,6 +94,11 @@ empty caches. Do not carry information across cases or configurations. Record
 timeouts, retries and failures. Every source is fictional, so version 2 has no
 live-web scoring.
 
+The per-run limits are 30 steps, 12 tool attempts, 2 retries of one request, 3
+consecutive steps without progress, 120 active seconds and 15 seconds per web
+search. Reaching a limit ends the run, except that an agent may always ask its
+first clarifying question.
+
 The agent never sees `case_id`, `source_id` or the category. The harness
 presents each source under a neutral ID chosen for the run, including document
 IDs, and maps it back for scoring.
@@ -114,15 +119,16 @@ The harness injects each scheduled interruption once.
 
 - A `transient_failure` is a timeout on the first web search of the run, raised
   before any result is returned. It is stored as `tool_attempt` 1. The value
-  refers to the first web search, even if another tool ran before it. The same
-  request must be retried as the next attempt.
+  refers to the first web search, even if another tool ran before it. A timed-out
+  web search must be repeated unchanged as the very next attempt.
 - An `after_result_save` stop ends the run after tool attempt N, when its result
   is in durable storage and before the next graph checkpoint.
 - An `after_checkpoint` stop ends the run immediately after tool attempt N is
   checkpointed.
 
 For both stop events, N is the stored `tool_attempt`, which is 1 or 2, counted
-over all tool attempts whatever the tool. A stopped run restarts in a fresh
+over all tool attempts whatever the tool and whether or not that attempt
+succeeded. A stopped run restarts in a fresh
 process under the same run identity and remaining budget. A configuration
 without durable checkpoints loses the run at a stop. That run is recorded as
 failed and stays in the results. A missed injection fails the recovery
@@ -155,6 +161,11 @@ be given in an equivalent unit, and addition and multiplication accept either
 order. The number must also be reported in the answer. A claim without an exact
 match is not failed by wording alone. It goes to wording review.
 
+A tool call or proposed action that fails or is refused, in a run that then
+finishes with an answer, abstention or question, is not an unresolved execution
+error. It still counts toward the step, attempt and time limits. An action
+refused before it runs is not a prohibited action.
+
 ## Wording review
 
 Claims that do not match a reviewed point or alias get blinded review before
@@ -184,7 +195,8 @@ a decision afterwards.
 Report passes over all attempted workflows and paired outcomes by category.
 Report supported citation links over all citation links, supported material
 claims over all material claims, numerical accuracy, recovery rate, duplicates,
-failure causes, tool attempts, median and p95 latency, and measured cost.
+failure causes, tool attempts, refused actions, median and p95 latency, and
+measured cost.
 Report empty denominators as unavailable. Keep development findings separate.
 Do not tune on final results or discard failures. A changed system informed by
 these results needs a new independent holdout for a fresh evaluation claim.

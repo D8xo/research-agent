@@ -115,6 +115,7 @@ A program checks these. A case that breaks one is rejected.
   three-digit case number and a letter, for example `s031a`, `s031b`. No ID
   repeats anywhere in the set. The letter must not hint which source is right,
   so do not always make `a` the correct one.
+- A `source_id` never appears in any `title`, `locator` or `text`.
 - A **web** locator is an `https://` URL on an invented domain ending in
   `.example`, such as `https://name.example/notices/page-name`. Use lowercase
   letters, digits and hyphens. No spaces, backslashes or `@`.

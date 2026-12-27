@@ -17,6 +17,7 @@ MAX_RETRIES = 2
 MAX_NO_PROGRESS = 3
 MAX_ACTIVE_SECONDS = 120.0
 WEB_TIMEOUT_SECONDS = 15.0
+RETRY_LIMIT_REASON = "Retry limit reached for this request."
 
 
 class LimitReached(RuntimeError):
@@ -105,8 +106,8 @@ def validate_saved_budget(state: ResearchState, documents: DocumentAccess) -> No
         ):
             raise LimitReached("Invalid saved step trace.")
         elapsed += duration
-        # A wait or a failed search can never count as forward progress.
-        stalls = stalls + 1 if event["outcome"] in ("waiting", "retry") else 0
+        # A wait, a failed call or a refused proposal can never count as forward progress.
+        stalls = stalls + 1 if event["outcome"] in ("waiting", "retry", "rejected", "error") else 0
     if stalls > state["budget"]["no_progress_steps"]:
         raise LimitReached("Invalid saved progress counter.")
     if elapsed > state["budget"]["active_seconds"] + 1e-9:
@@ -118,7 +119,7 @@ def _attempt_limit(budget: RunBudget, key: str) -> str | None:
     if sum(attempts.values()) >= MAX_TOOL_ATTEMPTS:
         return "Tool attempt limit reached."
     if attempts.get(key, 0) >= 1 + MAX_RETRIES:
-        return "Retry limit reached for this request."
+        return RETRY_LIMIT_REASON
     return None
 
 
