@@ -334,7 +334,7 @@ def _case_problems(case: FinalCase, reserved: _Reserved) -> Iterator[str]:
         yield "The template reuses development material."
 
 
-def _mix_problems(cases: list[FinalCase]) -> Iterator[str]:
+def mix_problems(cases: list[FinalCase]) -> Iterator[str]:
     outcomes = Counter(case.outcome for case in cases if case.category == "insufficient")
     for outcome in ("abstain", "clarify"):
         if outcomes[outcome] < MIN_MIX:
@@ -397,5 +397,5 @@ def check_parts(parts: list[bytes]) -> Report:
         elif count < PER_CATEGORY:
             missing.append(f"{category}: {PER_CATEGORY - count} more needed.")
     if all(count == PER_CATEGORY for count in counts.values()):
-        problems.extend(_mix_problems(cases))
+        problems.extend(mix_problems(cases))
     return Report(cases=cases, counts=counts, problems=problems, missing=missing)

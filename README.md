@@ -769,6 +769,19 @@ receipt and development material are unchanged.
 
 ### Create and seal the v2 final set
 
+**Quick way.** In your own Terminal app, with Claude Code closed, run one
+command from the project folder.
+
+```sh
+.venv/bin/python -B -m benchmarks.make_final
+```
+
+It asks a blank Claude session, with no tools and no saved history, to write the
+cases. It checks them, asks you for a passphrase of at least 12 characters,
+seals them and deletes the readable copy. It uses your Claude plan and can take
+a while. Then commit `benchmarks/manifest-v2.json`. The manual steps below do
+the same with a claude.ai chat.
+
 The owner does this once, on macOS. A separate chat writes the cases from
 [the curator brief](benchmarks/curator-v2.md), and the program encrypts them
 under your passphrase. The rules are in

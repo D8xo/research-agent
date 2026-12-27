@@ -10,8 +10,10 @@ v1 criteria.
 
 ## Custody and eligibility
 
-The curator is a separate chat outside the development environment, with no
-access to this project. Its brief is `benchmarks/curator-v2.md`. The curator
+The curator is a separate chat or session outside the development environment,
+with no access to this project. The owner may run it with
+`.venv/bin/python -B -m benchmarks.make_final`, which gives a blank session no
+tools and no saved history, then seals the result and removes the plaintext. Its brief is `benchmarks/curator-v2.md`. The curator
 writes 60 cases as six JSON files, one per category, with ten cases each.
 
 The owner downloads the plaintext files to a folder outside the project. From
