@@ -14,7 +14,40 @@ saves each run in SQLite so you can resume interrupted work and inspect its
 trace. An optional local model check exercises one recorded web search
 through the same graph. Live web access and general model planning are
 future work.
-See [PROJECT_STATUS.md](PROJECT_STATUS.md) for progress.
+
+## Set up on macOS
+
+Development now happens on macOS with Apple silicon. Use Python 3.12 in the
+workspace root. The first install needs access to PyPI.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements-macos.txt
+.venv/bin/python -m pip check
+.venv/bin/python -B -m pytest -q
+```
+
+`requirements-macos.txt` has the same versions as the Windows pins, minus the
+Windows-only `colorama`, with hashes for the macOS wheels. It was verified on
+macOS 26.3.1 with CPython 3.12.1. Another Mac may select different wheels.
+
+To try pausing and resuming, start the fictional demo and stop after three
+tool calls. Copy the printed run ID into the next two commands.
+
+```sh
+question="How much does it cost to run Equipment A for 8 hours in March 2026?"
+.venv/bin/python -B -m research_agent run "$question" --pause-after 3
+.venv/bin/python -B -m research_agent resume RUN_ID
+.venv/bin/python -B -m research_agent trace RUN_ID
+```
+
+The resumed run returns a cited estimate of 3 USD after 11 steps and five tool
+attempts. Later sections show PowerShell commands from the original Windows
+setup. On macOS, replace `.\.venv\Scripts\python.exe` with `.venv/bin/python`.
+
+The optional [local model check](#optional-local-model-compatibility-check),
+the [retrieval comparison](#compare-local-retrieval-on-development-questions)
+and the archive verification script still require Windows.
 
 ## Set up on Windows
 
@@ -728,6 +761,57 @@ per category. The curator used fictional source snapshots for reproducible
 replay. The [public manifest](benchmarks/manifest.json) contains totals and
 integrity digests. The [scoring protocol](benchmarks/protocol.md) defines
 what counts as success.
+
+The v1 private cases are **no longer recoverable**. They were encrypted to a
+Windows profile that is not available. No v1 case was ever run. A new sealed
+set, v2, replaces them. The v1 checks below only confirm that the v1 public
+receipt and development material are unchanged.
+
+### Create and seal the v2 final set
+
+The owner does this once, on macOS. A separate chat writes the cases from
+[the curator brief](benchmarks/curator-v2.md), and the program encrypts them
+under your passphrase. The rules are in
+[protocol v2](benchmarks/protocol-v2.md). **Close Claude Code and other coding
+agents from the first download until the plaintext is deleted.** Do not open
+the case files in this project.
+
+1. From the project folder, keep the sealed archive out of Git, copy the brief
+   and make a folder outside the project.
+
+   ```sh
+   echo '.holdout/' >> .git/info/exclude
+   pbcopy < benchmarks/curator-v2.md
+   mkdir ~/curator-v2
+   ```
+
+2. Paste the brief into a new incognito chat on claude.ai. Save each of the six
+   files into `~/curator-v2` under the exact name it gives. For a code block,
+   copy it and run `pbpaste > ~/curator-v2/part-freshness.json` with the right
+   name. Delete the old file before saving a corrected one, so the browser does
+   not add a second copy. Then ask for the self-review.
+3. Check the files. Paste any `Problem:` lines back into the curator chat and
+   repeat until it reports a complete set.
+
+   ```sh
+   .venv/bin/python -B -m benchmarks.seal check ~/curator-v2/part-{freshness,retrieval,synthesis,calculation,insufficient,recovery}.json
+   ```
+
+4. Seal and verify. Use a passphrase of at least 12 characters and save it in a
+   password manager. It cannot be recovered.
+
+   ```sh
+   .venv/bin/python -B -m benchmarks.seal seal ~/curator-v2/part-{freshness,retrieval,synthesis,calculation,insufficient,recovery}.json
+   .venv/bin/python -B -m benchmarks.seal verify
+   .venv/bin/python -B -m benchmarks.seal check-public
+   ```
+
+5. Delete `~/curator-v2` and any copies in Downloads, empty the Trash and close
+   the curator chat. Keep a second copy of `.holdout/final-v2.enc` somewhere
+   safe. Commit `benchmarks/manifest-v2.json`, and never `.holdout/`.
+
+Do not edit `benchmarks/protocol-v2.md` after sealing. The receipt records its
+digest.
 
 ### Check the development scorer
 

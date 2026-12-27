@@ -44,11 +44,16 @@ def _unique_keys(pairs):
     return result
 
 
+def load_unique_json(raw: bytes) -> tuple[str, object]:
+    """Decode UTF-8 JSON and refuse repeated keys."""
+    text = raw.decode("utf-8-sig")
+    return text, json.loads(text, object_pairs_hook=_unique_keys)
+
+
 def validate_json[T: Record](model: type[T], raw: bytes) -> T:
     """Reject duplicate fields before schema validation. Never echo input values."""
     try:
-        text = raw.decode("utf-8-sig")
-        json.loads(text, object_pairs_hook=_unique_keys)
+        text, _ = load_unique_json(raw)
         return model.model_validate_json(text, strict=True)
     except (ValueError, RecursionError):
         raise ValueError("Invalid benchmark input.") from None

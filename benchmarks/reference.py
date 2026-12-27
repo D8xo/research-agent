@@ -18,9 +18,17 @@ def reference_trial(case: DevelopmentInput, key: Rubric) -> Trial:
     sources = {source.source_id: source for source in case.sources}
     required = dict.fromkeys(sid for point in key.points for sid in point.sources)
     schedule = key.interruption
+    order = list(required)
+    if schedule and schedule.event == "transient_failure":
+        # Only a web search can time out, so make sure one is dispatched there.
+        n = schedule.tool_attempt - 1
+        web = next((sid for sid in order if sources[sid].kind == "web"), None)
+        if web is not None and n < len(order) and sources[order[n]].kind != "web":
+            order.remove(web)
+            order.insert(n, web)
     attempts: list[Attempt] = []
     step = 0
-    for sid in required:
+    for sid in order:
         source = sources[sid]
         action = {
             "kind": "tool",

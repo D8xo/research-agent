@@ -1,4 +1,4 @@
-"""Deterministic scoring of evaluator observations on the development split only."""
+"""Deterministic scoring of evaluator observations against a paired input and key."""
 
 from collections import Counter
 from dataclasses import dataclass
@@ -81,15 +81,19 @@ def _matches_target(request: Calculate, attempt: Attempt, target: Calculation) -
     )
 
 
-def _recovered(trial: Trial, key: Rubric) -> bool:
+def _recovered(trial: Trial, key: Rubric, *, final: bool) -> bool:
     expected, observed = key.interruption, trial.fault
     if expected is None or observed is None:
         return False
     n = expected.tool_attempt
-    if (
-        observed.event != expected.event or observed.tool_attempt != n
-        or not 1 <= n <= len(trial.attempts)
-    ):
+    if observed.event != expected.event or observed.tool_attempt != n:
+        return False
+    if final and expected.event == "transient_failure":
+        # Protocol v2: the fault hits the first web search, whatever ran before it.
+        n = next((
+            i for i, a in enumerate(trial.attempts, 1) if a.action.get("tool") == "web_search"
+        ), 0)
+    if not 1 <= n <= len(trial.attempts):
         return False
     interrupted = trial.attempts[n - 1]
     if expected.event == "transient_failure":
@@ -208,7 +212,7 @@ def _audit(case: DevelopmentInput, key: Rubric, trial: Trial, failures: set[str]
 
 
 def score(case: DevelopmentInput, key: Rubric, trial: Trial) -> Score:
-    """Grade structured claims against the reviewed development points and source links."""
+    """Grade structured claims against the reviewed points and source links."""
     validate_rubric(case, key)
     if trial.case_id != case.case_id:
         raise ValueError("Trial and development input do not match.")
@@ -257,7 +261,7 @@ def score(case: DevelopmentInput, key: Rubric, trial: Trial) -> Score:
         failures.add("calculation")
     recovered = None
     if key.interruption:
-        if duplicates or not _recovered(trial, key):
+        if duplicates or not _recovered(trial, key, final=case.split == "final"):
             failures.add("recovery")
         recovered = not failures
     elif trial.fault is not None:

@@ -7,7 +7,7 @@ from research_agent import limits
 from research_agent.documents import DocumentRegistry
 from research_agent.web_search import RecordedWebSearch
 
-from .development import DevelopmentInput
+from .development import DevelopmentInput, Snapshot
 from .rubric import Interruption
 
 TOOLS = ("web_search", "vector_search", "get_document", "calculate")
@@ -53,29 +53,34 @@ def _checked(case: DevelopmentInput) -> DevelopmentInput:
     return case
 
 
+def document_record(source: Snapshot) -> dict:
+    """Map one local snapshot to the registry's document format."""
+    _, marker, suffix = source.locator.partition("#")
+    return {
+        "document_id": source.source_id,
+        "title": source.title,
+        "published_at": (source.published_on or source.captured_on).isoformat(),
+        "sections": [{
+            "section_id": suffix.lower() if marker else "passage", "text": source.text,
+        }],
+    }
+
+
+def web_record(source: Snapshot) -> dict:
+    """Map one web snapshot to the recorded search's source format."""
+    return {
+        "source_id": source.source_id, "title": source.title, "url": source.locator,
+        "text": source.text,
+        "published_at": source.published_on.isoformat() if source.published_on else None,
+        "retrieved_at": f"{source.captured_on.isoformat()}T00:00:00Z",
+    }
+
+
 def resources(case: DevelopmentInput) -> tuple[DocumentRegistry, RecordedWebSearch]:
     """Prepare one independent pair of tools using only the supplied snapshots."""
     case = _checked(case)
-    documents = []
-    sources = []
-    for source in case.sources:
-        if source.kind == "local":
-            _, marker, suffix = source.locator.partition("#")
-            documents.append({
-                "document_id": source.source_id,
-                "title": source.title,
-                "published_at": (source.published_on or source.captured_on).isoformat(),
-                "sections": [{
-                    "section_id": suffix.lower() if marker else "passage", "text": source.text,
-                }],
-            })
-        else:
-            sources.append({
-                "source_id": source.source_id, "title": source.title, "url": source.locator,
-                "text": source.text,
-                "published_at": source.published_on.isoformat() if source.published_on else None,
-                "retrieved_at": f"{source.captured_on.isoformat()}T00:00:00Z",
-            })
+    documents = [document_record(s) for s in case.sources if s.kind == "local"]
+    sources = [web_record(s) for s in case.sources if s.kind == "web"]
     response = {
         "query": case.question, "elapsed_seconds": 0.0,
         "source_ids": [row["source_id"] for row in sources[:_WEB_LIMIT]],
