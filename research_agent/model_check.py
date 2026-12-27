@@ -71,10 +71,12 @@ def _generate(message: str) -> bytes:
         )
     }
     env.update(
-        SystemRoot=os.environ["SystemRoot"], WINDIR=os.environ["SystemRoot"],
         PATH=str(RUNTIME), MKL_THREADING_LAYER="SEQUENTIAL", MKL_NUM_THREADS="1",
         OMP_NUM_THREADS="4", OMP_WAIT_POLICY="PASSIVE",
     )
+    # Windows needs its system folder. Other platforms have no such variable.
+    if system_root := os.environ.get("SystemRoot"):
+        env.update(SystemRoot=system_root, WINDIR=system_root)
     prompt = f"<|im_start|>user\n{message}<|im_end|>\n<|im_start|>assistant\n"
     args = [
         str(RUNTIME / "llama-cli.exe"), "--offline", "--model", str(MODEL),
@@ -88,7 +90,8 @@ def _generate(message: str) -> bytes:
         process = subprocess.run(
             args, executable=args[0], cwd=RUNTIME, env=env, shell=False,
             stdin=subprocess.DEVNULL,
-            capture_output=True, timeout=50, creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True, timeout=50,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except subprocess.TimeoutExpired:
         raise TimeoutError("Local model timed out.") from None
