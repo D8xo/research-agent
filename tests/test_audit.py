@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
-from benchmarks import audit, freeze
+from benchmarks import audit, freeze, seal
 
 
 @pytest.fixture
@@ -25,6 +25,15 @@ def substitute(monkeypatch):
             "private_sha256": audit._BATCH, "protocol_sha256": audit._PROTOCOL,
         }
         freeze.MANIFEST.write_text(json.dumps(receipt), encoding="utf-8")
+        monkeypatch.setattr(seal, "MANIFEST", folder / "receipt-v2.json")
+        monkeypatch.setattr(seal, "PROTOCOL", folder / "protocol-v2.md")
+        seal.PROTOCOL.write_bytes(b"synthetic policy two\n")
+        monkeypatch.setattr(audit, "_PROTOCOL_V2", seal._protocol_digest())
+        monkeypatch.setattr(audit, "_BATCH_V2", "c" * 64)
+        seal.MANIFEST.write_text(json.dumps(receipt | {
+            "version": "v2", "private_sha256": audit._BATCH_V2,
+            "protocol_sha256": audit._PROTOCOL_V2,
+        }), encoding="utf-8")
         pairs = audit.controls()[:20]
         monkeypatch.setattr(audit, "_workflows", lambda: iter(pairs))
         data = [[c.model_dump(mode="json"), k.model_dump(mode="json")] for c, k in pairs]
@@ -112,3 +121,17 @@ def test_substitute_counts_are_checked_by_v1_schema(substitute, monkeypatch):
     monkeypatch.setattr(audit, "controls", lambda: rows[:-1])
     with pytest.raises(ValueError):
         audit.audit()
+
+
+@pytest.mark.parametrize("edit", ["receipt", "protocol", "missing"])
+def test_changes_after_sealing_v2_fail_the_audit(substitute, edit, capsys):
+    if edit == "receipt":
+        public = json.loads(seal.MANIFEST.read_bytes()) | {"private_sha256": "d" * 64}
+        seal.MANIFEST.write_text(json.dumps(public), encoding="utf-8")
+    elif edit == "protocol":
+        seal.PROTOCOL.write_bytes(b"edited policy\n")
+    else:
+        seal.MANIFEST.unlink()
+    assert audit.main([]) == 1
+    captured = capsys.readouterr()
+    assert not captured.out and "Audit failed" in captured.err

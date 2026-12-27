@@ -985,7 +985,9 @@ Run this from the workspace root before a development rehearsal.
 ```
 
 The command accepts no dataset, path or private input. It returns aggregate
-JSON and exits with a nonzero code on a mismatch. It checks three things.
+JSON and exits with a nonzero code on a mismatch. It also checks that the v2
+receipt and `protocol-v2.md` still match the values recorded at sealing. It
+checks three further things.
 
 1. The public v1 receipt must have 60 cases, ten per category. Its batch
    and protocol digests must match the v1 values recorded in the audit.

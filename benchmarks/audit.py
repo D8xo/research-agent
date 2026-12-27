@@ -1,11 +1,11 @@
-"""Verify the v1 receipt and reviewed development inputs. Grade only substitutes."""
+"""Verify both public receipts and the development inputs. Grade only substitutes."""
 
 import hashlib
 import json
 import sys
 from collections import Counter
 
-from . import freeze
+from . import freeze, seal
 from .audit_controls import controls
 from .development import DevelopmentInput
 from .metrics import summarize
@@ -18,6 +18,9 @@ from .scoring import score
 # Cross-checked against the separate aggregate receipt. Neither digest is a case ID.
 _BATCH = "72ab25423c859121d245b42991d50b05b6b2ab012759ef144ecdc8afff351229"
 _PROTOCOL = "3c21a4b03e6cf61d7c390a3c3a513b77742fc186c2cdbccaf2f5f14c94bcc1c2"
+# Recorded when the owner sealed v2 on 2026-12-26.
+_BATCH_V2 = "5832d2b4e4139da7c9a5600c00e693a40481da3c198e384ed81fdf2f1422af2d"
+_PROTOCOL_V2 = "a9d98367e2a69f1b31d6fafad17b8f44a10feed2476b91981cc0c2c55bd655a1"
 # Baseline the reviewed development inputs and scorer keys independently of v1.
 _DEVELOPMENT = "4c88057926333545d3046f5e973ea00e1fc78b80c718cfe976b0e79c8d4864df"
 
@@ -108,11 +111,23 @@ def _substitutes() -> dict:
     }
 
 
+def _sealed_v2() -> dict:
+    """Compare the v2 receipt and protocol with the sealed values, without private access."""
+    try:
+        public = seal._verified_public()
+    except seal.SealError:
+        raise ValueError("The v2 receipt or protocol does not check out.") from None
+    if public.private_sha256 != _BATCH_V2 or public.protocol_sha256 != _PROTOCOL_V2:
+        raise ValueError("The receipt does not match the v2 baseline.")
+    return {"version": public.version, "public_total": public.total}
+
+
 def audit() -> dict:
     receipt = freeze.verified_public()
     if receipt.private_sha256 != _BATCH or receipt.protocol_sha256 != _PROTOCOL:
         raise ValueError("The receipt does not match the v1 baseline.")
     return {
+        "sealed_v2": _sealed_v2(),
         "version": receipt.version, "public_total": receipt.total,
         "public_counts": receipt.counts, "reviewed_development_pairs": _reviewed_count(),
         "substitutes": _substitutes(), "private_bytes_checked": False,
