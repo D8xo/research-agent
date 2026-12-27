@@ -480,6 +480,39 @@ This checks two structured decisions around one tool call. It does not
 establish reliability on open-ended questions or verify citations. The
 regular test suite needs neither the model files nor a network connection.
 
+## Run the local model on practice cases
+
+`research_agent/local_model.py` lets `qwen2.5-coder:7b` in
+[Ollama](https://ollama.com) choose each action of a cited run. It talks only to
+`127.0.0.1:11434`, and no API key or payment is involved. Open the Ollama app,
+then run some or all of the 20 development cases.
+
+```sh
+.venv/bin/python -B -m benchmarks.run_model dev-004 dev-012
+.venv/bin/python -B -m benchmarks.run_model
+```
+
+Each case prints one JSON line with the answer, its cited sources, the expected
+points, the time used and any refused actions, followed by a summary. The runner
+cannot open the sealed set.
+
+The model sees passages as `E1` and local documents as `D1`, and the adapter
+restores the real IDs. Its replies must follow a JSON schema and are then checked
+by the graph like any other proposal. The schema makes the model search both the
+local documents and the web before anything else, lets each search succeed at
+most twice and does not offer a document it has already read. Text fields have
+length limits.
+If an answer states a number that no passage, date or question contains, and
+nothing has been calculated yet, the adapter asks for the calculation instead.
+A reply that is late, cut off or unreadable counts as a refused proposal. A
+missing server or model stops the command instead.
+
+Every question has 120 active seconds, including model time. Low Power Mode makes
+the model noticeably slower. `strict_scorer_passes` counts only answers that
+match a reviewed wording exactly, so free text normally needs the wording review
+in `benchmarks/protocol-v2.md`. Recovery cases run here without their scheduled
+failure or stop.
+
 ## Tool requests and limits
 
 Every proposed tool action has `kind="tool"`, a tool name and an arguments
