@@ -247,7 +247,8 @@ def check_public() -> int:
     return 0
 
 
-def verify() -> int:
+def unlock() -> bytes:
+    """Decrypt the sealed set in memory and check it against the public receipt."""
     public = _verified_public()
     if not os.path.lexists(ARCHIVE):
         raise SealError("The v2 archive is missing from the custody folder.")
@@ -256,6 +257,11 @@ def verify() -> int:
     restored = _openssl(sealed, secret, decrypt=True)
     if hashlib.sha256(restored).hexdigest() != public.private_sha256:
         raise SealError("Verification failed. Check the passphrase and the archive.")
+    return restored
+
+
+def verify() -> int:
+    unlock()
     print("verify OK. The sealed set matches the manifest.")
     return 0
 

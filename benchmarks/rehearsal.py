@@ -15,7 +15,7 @@ import platform
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack, nullcontext
 from datetime import date
 from hashlib import sha256
@@ -212,12 +212,15 @@ def run_trial(
     return result, detail
 
 
-def measure(case: DevelopmentInput, key: Rubric, result: Result, detail: dict) -> dict:
+def measure(
+    case: DevelopmentInput, key: Rubric, result: Result, detail: dict,
+    reviews: Mapping | None = None,
+) -> dict:
     """Facts that need no judgment of wording, next to the strict score."""
     trial = result.trial
     cited = {source for claim in trial.claims for source in claim.citations}
     required = {source for point in key.points for source in point.sources}
-    strict = score(case, key, trial)
+    strict = score(case, key, trial, reviews)
     right = trial.outcome == key.outcome
     return {
         "case_id": case.case_id, "category": key.category, "arm": result.arm,

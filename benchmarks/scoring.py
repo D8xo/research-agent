@@ -1,6 +1,8 @@
 """Deterministic scoring of evaluator observations against a paired input and key."""
 
+import re
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from math import isclose
@@ -44,6 +46,55 @@ class Score:
 def _normalized(text: str) -> str:
     # Exact spellings and unit symbols can depend on case (mW versus MW).
     return " ".join(text.split())
+
+
+# A claim is reviewed once for its wording and citations, wherever it came from.
+type ClaimKey = tuple[str, tuple[str, ...]]
+_NUMBER = re.compile(r"(?<![\w.^])-?\d+(?:,\d{3})*(?:\.\d+)?")
+
+
+@dataclass(frozen=True)
+class Review:
+    """A blinded decision about a claim that matches no reviewed wording.
+
+    `covers` holds point positions whose full meaning the claim states. `extra` holds
+    cited sources that only an added, entailed fact needs.
+    """
+
+    covers: frozenset[int] = frozenset()
+    extra: frozenset[str] = frozenset()
+    unsupported: bool = False
+    no_fact: bool = False
+
+
+def claim_key(text: str, citations: list[str]) -> ClaimKey:
+    return _normalized(text), tuple(sorted(set(citations)))
+
+
+def _reported(trial: Trial, target: Calculation) -> bool:
+    """The number must appear in the answer, not only in a calculator call.
+
+    Either the reference value, or the same result in the unit the calculator returned.
+    """
+    value, tolerance = Decimal(str(target.value)), Decimal(str(target.absolute_tolerance))
+    results = []
+    for attempt in trial.attempts:
+        if attempt.outcome != "succeeded" or attempt.calculation is None:
+            continue
+        try:
+            request = validate_tool_action(attempt.action)
+            if isinstance(request, Calculate) and _matches_target(request, attempt, target):
+                results.append(attempt.calculation["result"]["value"])
+        except (InvalidToolCall, ValueError, ArithmeticError):
+            continue
+    for claim in trial.claims:
+        for written in _NUMBER.findall(claim.text):
+            number = Decimal(written.replace(",", ""))
+            if abs(number - value) <= tolerance or any(
+                isclose(float(number), result, rel_tol=1e-9) for result in results
+            ):
+                return True
+    return False
 
 
 def _in_unit(quantity: dict, unit: str) -> float:
@@ -213,7 +264,10 @@ def _audit(case: DevelopmentInput, key: Rubric, trial: Trial, failures: set[str]
     return collected, duplicates, number_ok
 
 
-def score(case: DevelopmentInput, key: Rubric, trial: Trial) -> Score:
+def score(
+    case: DevelopmentInput, key: Rubric, trial: Trial,
+    reviews: Mapping[ClaimKey, Review] | None = None,
+) -> Score:
     """Grade structured claims against the reviewed points and source links."""
     validate_rubric(case, key)
     if trial.case_id != case.case_id:
@@ -226,7 +280,10 @@ def score(case: DevelopmentInput, key: Rubric, trial: Trial) -> Score:
     if trial.cross_run_leak:
         failures.add("isolation")
     collected, duplicates, number_ok = _audit(case, key, trial, failures)
-    if key.calculation and not number_ok:
+    if key.calculation and not (
+        number_ok and _reported(trial, key.calculation)
+    ):
+        number_ok = False
         failures.add("calculation")
 
     phrases = {
@@ -237,7 +294,33 @@ def score(case: DevelopmentInput, key: Rubric, trial: Trial) -> Score:
     supported_links = links = supported_claims = claims = 0
     for claim in trial.claims:
         index = phrases.get(_normalized(claim.text))
+        review = None
+        if index is None and reviews is not None:
+            review = reviews.get(claim_key(claim.text, claim.citations))
+        if review is not None and review.no_fact:
+            continue
         links += len(claim.citations)
+        if review is not None:
+            cited = set(claim.citations)
+            required = {s for i in review.covers for s in key.points[i].sources}
+            allowed = required | review.extra
+            entailed = not review.unsupported
+            supported_links += len(cited & allowed & collected) if entailed else 0
+            # A claim citing nothing and covering nothing adds an uncited fact.
+            complete = (
+                entailed and required <= cited <= allowed and cited <= collected
+                and bool(cited or review.covers)
+            )
+            # As with exact wording, an uncited question with nothing to cite is not counted.
+            if required or cited or not complete:
+                claims += 1
+                supported_claims += complete
+            if not complete:
+                failures.add("citation" if entailed else "unsupported_claim")
+            # A citation mistake fails the run but does not also hide what was said.
+            if entailed:
+                covered |= review.covers
+            continue
         if index is None:
             failures.add("unreviewed_claim")
             claims += 1
@@ -255,9 +338,9 @@ def score(case: DevelopmentInput, key: Rubric, trial: Trial) -> Score:
     if len(covered) != len(key.points):
         failures.add("missing_point")
 
-    if key.calculation and (
-        "disposition" in failures or "missing_point" in failures or "unreviewed_claim" in failures
-    ):
+    if key.calculation and failures & {
+        "disposition", "missing_point", "unreviewed_claim", "unsupported_claim",
+    }:
         # Doing the arithmetic alone does not establish a correct reported answer.
         number_ok = False
         failures.add("calculation")

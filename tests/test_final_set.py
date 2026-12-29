@@ -47,6 +47,8 @@ def case(category, n=4, *, event="transient_failure"):
         points = [point(local, f"{tag}a"), point(web, f"{tag}b")]
     elif category == "calculation":
         sources[1]["text"] = f"{MARKER} placeholder passage x{web} states {number} m."
+        # The brief asks for calculation points to state the result in digits.
+        points[0]["text"] += f" is {number * 100} cm"
         calculation = {
             "arguments": {"input": {"value": number, "unit": "m"}, "target": "cm"},
             "value": number * 100, "unit": "cm", "absolute_tolerance": 0.01,

@@ -20,7 +20,7 @@ from .limits import MAX_ACTIVE_SECONDS, MAX_TOOL_ATTEMPTS
 from .offline import Planner
 from .state import ResearchState
 
-MODEL = "qwen2.5-coder:7b"
+MODEL = "qwen3.5:9b-q4_K_M"
 # Loopback only. There is deliberately no option to send the prompt anywhere else.
 SERVER = "http://127.0.0.1:11434"
 SETTINGS = {"temperature": 0, "seed": 0, "num_ctx": 8192, "num_predict": 600}
@@ -245,7 +245,7 @@ def action_schema(state: ResearchState) -> dict:
     each search may succeed once more and a document already read is not offered again.
     """
     passages, documents = _aliases(state)
-    query = {"type": "string", "maxLength": MAX_QUERY}
+    query = {"type": "string", "minLength": 1, "maxLength": MAX_QUERY}
     done = [row["action"] for row in state["tool_history"] if row["outcome"] == "succeeded"]
     used = [action["tool"] for action in done]
 
@@ -271,7 +271,7 @@ def action_schema(state: ResearchState) -> dict:
 def _closing(state: ResearchState) -> list[dict]:
     """The replies that end a run: an answer, an abstention or a question."""
     passages, _ = _aliases(state)
-    statement = {"type": "string", "maxLength": MAX_STATEMENT}
+    statement = {"type": "string", "minLength": 1, "maxLength": MAX_STATEMENT}
 
     def finish(outcome: str, minimum: int) -> dict:
         citations = {
@@ -352,6 +352,8 @@ class OllamaModel:
             result = _request("/api/chat", {
                 "model": self.model, "messages": messages, "format": schema,
                 "stream": False, "options": SETTINGS, "keep_alive": "30m",
+                # Newer models can write long hidden reasoning. It is switched off.
+                "think": False,
             }, timeout)
         finally:
             record["seconds"] = time.perf_counter() - started
@@ -414,11 +416,11 @@ def _asker(state: ResearchState, generate: Generate) -> Callable[[list[dict], di
 
 PLAN_SYSTEM = """You plan a research procedure before seeing any result. The procedure is fixed and cannot change later: search the local documents once, search the web once, optionally do one calculation, then answer.
 
-Reply with one JSON object. local_query and web_query are short search queries for the question. needs_calculation is true only if the answer will need arithmetic or a unit conversion."""
+Reply with one JSON object. local_query and web_query are short search queries for the question. needs_calculation is true if the question asks for a quantity, such as how long, how much, how many, an area, a mass, a volume, a total, a remainder or a value in a stated unit, because the sources may give it in another unit or in parts. It is false if the answer is a name, a place, a date, a word, a yes or no, or an instruction."""
 
 
 def _plan_schema() -> dict:
-    query = {"type": "string", "maxLength": MAX_QUERY}
+    query = {"type": "string", "minLength": 1, "maxLength": MAX_QUERY}
     return _object(local_query=query, web_query=query, needs_calculation={"type": "boolean"})
 
 

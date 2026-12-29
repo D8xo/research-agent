@@ -482,15 +482,20 @@ regular test suite needs neither the model files nor a network connection.
 
 ## Run the local model on practice cases
 
-`research_agent/local_model.py` lets `qwen2.5-coder:7b` in
+`research_agent/local_model.py` lets the open-weight model `qwen3.5:9b-q4_K_M` in
 [Ollama](https://ollama.com) choose each action of a cited run. It talks only to
-`127.0.0.1:11434`, and no API key or payment is involved. Open the Ollama app,
-then run some or all of the 20 development cases.
+`127.0.0.1:11434`, and no API key or payment is involved. Download the model once
+(6.6 GB), open the Ollama app, then run some or all of the 20 development cases.
 
 ```sh
+ollama pull qwen3.5:9b-q4_K_M
 .venv/bin/python -B -m benchmarks.run_model dev-004 dev-012
 .venv/bin/python -B -m benchmarks.run_model
+.venv/bin/python -B -m benchmarks.run_model --model qwen2.5-coder:7b
 ```
+
+The last command compares another downloaded model. The model's hidden
+reasoning is switched off.
 
 Each case prints one JSON line with the answer, its cited sources, the expected
 points, the time used and any refused actions, followed by a summary. The runner
@@ -539,6 +544,45 @@ boundary rather than by killing the process.
 The summary counts finished runs, right outcomes, required citations, calculator
 results, survived interruptions and time. `strict_scorer_passes` needs a
 reviewed wording, so it is not a final score.
+
+## Run the final evaluation
+
+The sealed set is run once. Do this only after the code and the model are final.
+
+1. Restart the Mac and check that at least 5 GB of disk is free, because the model
+   makes macOS use swap space.
+2. Plug in the Mac, keep the lid open, turn Low Power Mode off and turn automatic
+   updates off for macOS and Ollama until the exam is graded.
+3. Open Ollama, then record the settings and commit `benchmarks/frozen-v2.json`:
+
+```sh
+.venv/bin/python -B -m benchmarks.final_run freeze
+```
+
+4. Close any coding assistant and other heavy apps, then run these yourself from
+   the project folder. Each asks for the passphrase.
+
+```sh
+.venv/bin/python -B -m benchmarks.final_run run
+.venv/bin/python -B -m benchmarks.final_run grade
+```
+
+`run` makes 180 runs and takes about three hours. It keeps the Mac from idle
+sleeping. If it stops, run the same command again: saved runs are never repeated,
+and the report counts the restarts. It refuses to start if the settings differ
+from the freeze or less than 1 GB of disk is free. It discards a run if the code,
+Ollama, model or power mode changed while it ran, and stops after a fault of the
+Mac or three broken runs in a row.
+
+`grade` shows a blank Claude session the claims that match no reviewed wording,
+pooled and shuffled, without saying which configuration wrote them. Each decision
+is saved and never asked again. It uses your Claude plan and does not need
+Ollama. It still works if the machine or code changed after the runs, and the
+report says whether the code did.
+
+Both write to `~/research-agent-final`. Everything in `private/` there contains
+case content. Only `report.json`, beside it, holds totals alone, so only that
+file may be brought back into the project.
 
 ## Tool requests and limits
 

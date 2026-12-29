@@ -1,6 +1,6 @@
 """Pair one observed trial per configuration and development case before scoring."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations, pairwise
 
@@ -11,7 +11,7 @@ from .development import DevelopmentInput
 from .metrics import summarize
 from .observations import Trial
 from .rubric import Rubric
-from .scoring import Score, score
+from .scoring import ClaimKey, Review, Score, score
 
 ARMS = ("fixed", "adaptive", "persistent")
 
@@ -61,6 +61,7 @@ def _paired(left: dict[str, Score], right: dict[str, Score]) -> dict:
 def compare(
     cases: Sequence[tuple[DevelopmentInput, Rubric]], results: Sequence[Result],
     *, fingerprint: Callable = fingerprint,
+    reviews: Mapping[str, Mapping[ClaimKey, Review]] | None = None,
 ) -> dict:
     """Reject incomplete or unmatched designs. Retain every failed run in a valid design."""
     inputs = {case.case_id: (case, key) for case, key in cases}
@@ -102,7 +103,9 @@ def compare(
     scores = {}
     ids = sorted(inputs)
     for arm, group in trials.items():
-        scored = {key: score(*inputs[key], group[key].trial) for key in ids}
+        scored = {
+            key: score(*inputs[key], group[key].trial, (reviews or {}).get(key)) for key in ids
+        }
         scores[arm] = scored
         summary = summarize(list(scored.values()))
         summary["memory_losses"] = sum(row.memory_lost for row in group.values())

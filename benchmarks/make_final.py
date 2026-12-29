@@ -28,11 +28,16 @@ _SYSTEM = (
 type Ask = Callable[[str, Path], str]
 
 
-def ask_claude(prompt: str, folder: Path) -> str:
+def ask_claude(
+    prompt: str, folder: Path, system: str = _SYSTEM, *,
+    model: str | None = None, effort: str | None = None,
+) -> str:
     """One blank, unsaved session. The prompt goes over stdin, never in arguments."""
     command = [
         "claude", "-p", "--safe-mode", "--tools", "", "--strict-mcp-config",
-        "--no-session-persistence", "--system-prompt", _SYSTEM,
+        "--no-session-persistence", "--system-prompt", system,
+        *(["--model", model] if model else []),
+        *(["--effort", effort] if effort else []),
     ]
     try:
         result = subprocess.run(

@@ -4,7 +4,7 @@ Development only: cases are loaded by development ID and there is no final-split
 option. Each case is one uninterrupted adaptive run. Scheduled failures and stops
 belong to the rehearsal runner, so recovery is not exercised here.
 
-    python -B -m benchmarks.run_model [dev-001 ...]
+    python -B -m benchmarks.run_model [--model NAME] [dev-001 ...]
 """
 
 import json
@@ -135,14 +135,18 @@ def summarize(rows: list[dict]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ids = (sys.argv[1:] if argv is None else argv) or list(CASE_IDS)
+    given = sys.argv[1:] if argv is None else argv
+    name = MODEL
+    if len(given) > 1 and given[0] == "--model":
+        name, given = given[1], given[2:]
+    ids = given or list(CASE_IDS)
     if any(case_id not in CASE_IDS for case_id in ids):
         print("Use development case IDs from dev-001 to dev-020.", file=sys.stderr)
         return 2
-    model = OllamaModel()
+    model = OllamaModel(name)
     try:
-        digest = model_digest()
-        print(json.dumps({"model": MODEL, "digest": digest, "settings": SETTINGS}), flush=True)
+        digest = model_digest(name)
+        print(json.dumps({"model": name, "digest": digest, "settings": SETTINGS}), flush=True)
         # Loading the model is not part of any run's time limit.
         with suppress(ValueError):  # Only the loading matters, not the reply.
             model([{"role": "system", "content": SYSTEM}], {"type": "object"}, 600)
